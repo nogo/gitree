@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/nogo/gitree/internal/domain"
+	"github.com/nogo/gitree/internal/tui/text"
 )
 
 // DiffView displays the diff for a file
@@ -201,16 +202,15 @@ func (d DiffView) View() string {
 		footer,
 	)
 
+	// lipgloss counts padding inside Width: add ContainerStyle's 2 columns of
+	// horizontal padding, or every full-width line wraps.
 	return ContainerStyle.
-		Width(d.contentWidth()).
+		Width(d.contentWidth() + 2).
 		Height(d.height - 4).
 		Render(body)
 }
 
 func (d DiffView) renderHeader() string {
-	// File path
-	path := FilePathStyle.Render(d.filePath)
-
 	// Stats
 	stats := fmt.Sprintf("%s %s",
 		AdditionsStyle.Render(fmt.Sprintf("+%d", d.additions)),
@@ -220,9 +220,10 @@ func (d DiffView) renderHeader() string {
 	// File indicator
 	indicator := FileIndicatorStyle.Render(fmt.Sprintf("File %d/%d", d.fileIndex+1, d.totalFiles))
 
-	// Combine: path on left, stats and indicator on right
-	left := path
+	// Combine: path on left, stats and indicator on right. A long path gives
+	// way, cut from the left so the file name stays visible.
 	right := fmt.Sprintf("%s  %s", stats, indicator)
+	left := FilePathStyle.Render(text.TruncateLeft(d.filePath, d.contentWidth()-lipgloss.Width(right)-1))
 
 	// Calculate spacing
 	spacing := max(d.contentWidth()-lipgloss.Width(left)-lipgloss.Width(right), 1)
@@ -231,5 +232,5 @@ func (d DiffView) renderHeader() string {
 }
 
 func (d DiffView) renderFooter() string {
-	return FooterStyle.Render("[↑/↓] scroll  [h/l] prev/next file  [Ctrl+d/u] page  [g/G] top/bottom  [Esc] back")
+	return FooterStyle.Render(text.Truncate("[↑/↓] scroll  [h/l] prev/next file  [Ctrl+d/u] page  [g/G] top/bottom  [Esc] back", d.contentWidth()))
 }

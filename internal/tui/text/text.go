@@ -59,6 +59,22 @@ func Truncate(s string, max int) string {
 	return string(runes[:max-1]) + "…"
 }
 
+// TruncateLeft cuts a plain string to max runes from the left, adding a leading
+// ellipsis if needed. Use it for paths, where the end carries the meaning.
+func TruncateLeft(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	if max == 1 {
+		return "…"
+	}
+	return "…" + string(runes[len(runes)-max+1:])
+}
+
 // TruncateAnsi truncates a string with ANSI codes to max display width.
 // Adds a reset sequence at the end to prevent color leaking.
 func TruncateAnsi(s string, max int) string {
