@@ -32,22 +32,13 @@ const (
 // This should be called once per render pass, not per row.
 func NewRowLayout(termWidth, graphLanes int) RowLayout {
 	// Graph width: 2 chars per lane, capped
-	graphWidth := graphLanes * 2
-	if graphWidth > MaxGraphWidth {
-		graphWidth = MaxGraphWidth
-	}
-	if graphWidth < 2 {
-		graphWidth = 2
-	}
+	graphWidth := max(min(graphLanes*2, MaxGraphWidth), 2)
 
 	// Fixed columns total (excluding message)
 	fixedWidth := ColCursor + graphWidth + ColAuthor + ColDate + ColHash + colSeparators
 
 	// Message gets remaining space
-	msgWidth := termWidth - fixedWidth
-	if msgWidth < minMessageWidth {
-		msgWidth = minMessageWidth
-	}
+	msgWidth := max(termWidth-fixedWidth, minMessageWidth)
 
 	return RowLayout{
 		Cursor:  ColCursor,
@@ -70,10 +61,7 @@ func NewRowLayoutWithGraph(termWidth, graphWidth int) RowLayout {
 	}
 
 	fixedWidth := ColCursor + graphWidth + ColAuthor + ColDate + ColHash + colSeparators
-	msgWidth := termWidth - fixedWidth
-	if msgWidth < minMessageWidth {
-		msgWidth = minMessageWidth
-	}
+	msgWidth := max(termWidth-fixedWidth, minMessageWidth)
 
 	return RowLayout{
 		Cursor:  ColCursor,

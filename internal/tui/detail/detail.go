@@ -258,17 +258,11 @@ func (m Model) renderFiles() string {
 	end := len(m.files)
 	if len(m.files) > maxFiles {
 		// Center the view around the cursor
-		start = m.fileCursor - maxFiles/2
-		if start < 0 {
-			start = 0
-		}
+		start = max(m.fileCursor-maxFiles/2, 0)
 		end = start + maxFiles
 		if end > len(m.files) {
 			end = len(m.files)
-			start = end - maxFiles
-			if start < 0 {
-				start = 0
-			}
+			start = max(end-maxFiles, 0)
 		}
 	}
 

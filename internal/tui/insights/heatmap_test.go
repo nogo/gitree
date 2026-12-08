@@ -11,7 +11,7 @@ func TestComputeCalendarData_SameDayCommits(t *testing.T) {
 	// 7 commits on same day -> single cell with count 7
 	date := time.Date(2024, 6, 15, 12, 0, 0, 0, time.UTC)
 	commits := make([]*domain.Commit, 7)
-	for i := 0; i < 7; i++ {
+	for i := range 7 {
 		commits[i] = &domain.Commit{
 			Hash: "abc123",
 			Date: date.Add(time.Duration(i) * time.Hour),
@@ -322,15 +322,15 @@ func TestCalendarHeatLevels(t *testing.T) {
 	// Day 1: 1 commit
 	commits = append(commits, &domain.Commit{Hash: "a", Date: baseDate})
 	// Day 2: 5 commits
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		commits = append(commits, &domain.Commit{Hash: "b", Date: baseDate.AddDate(0, 0, 1)})
 	}
 	// Day 3: 10 commits
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		commits = append(commits, &domain.Commit{Hash: "c", Date: baseDate.AddDate(0, 0, 2)})
 	}
 	// Day 4: 20 commits
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		commits = append(commits, &domain.Commit{Hash: "d", Date: baseDate.AddDate(0, 0, 3)})
 	}
 

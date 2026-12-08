@@ -1,7 +1,7 @@
 package insights
 
 import (
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/nogo/gitree/internal/domain"
@@ -83,15 +83,18 @@ func countCommitsByDay(commits []*domain.Commit) map[time.Time]int {
 }
 
 // findDateRange returns the start and end dates from the commit data.
-func findDateRange(dayCounts map[time.Time]int) (time.Time, time.Time) {
-	var dates []time.Time
+func findDateRange(dayCounts map[time.Time]int) (start, end time.Time) {
+	first := true
 	for d := range dayCounts {
-		dates = append(dates, d)
+		if first || d.Before(start) {
+			start = d
+		}
+		if first || d.After(end) {
+			end = d
+		}
+		first = false
 	}
-	sort.Slice(dates, func(i, j int) bool {
-		return dates[i].Before(dates[j])
-	})
-	return dates[0], dates[len(dates)-1]
+	return start, end
 }
 
 // computeEmptyCalendar returns a calendar for the last 52 weeks with zero counts.
@@ -172,7 +175,7 @@ func buildWeekRows(dayCounts map[time.Time]int, startDate, endDate time.Time, we
 			counts = append(counts, count)
 		}
 	}
-	sort.Ints(counts)
+	slices.Sort(counts)
 
 	p25, p50, p75 := 0, 0, 0
 	if len(counts) > 0 {
@@ -183,9 +186,9 @@ func buildWeekRows(dayCounts map[time.Time]int, startDate, endDate time.Time, we
 
 	// Build rows
 	cells := make([][]DayCell, weeks)
-	for w := 0; w < weeks; w++ {
+	for w := range weeks {
 		cells[w] = make([]DayCell, 7)
-		for d := 0; d < 7; d++ {
+		for d := range 7 {
 			day := alignedStart.AddDate(0, 0, w*7+d)
 			count := 0
 			if dayCounts != nil {

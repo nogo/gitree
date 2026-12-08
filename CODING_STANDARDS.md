@@ -4,7 +4,7 @@ Base: [Effective Go](https://go.dev/doc/effective_go), [Go Code Review Comments]
 
 ## Check
 
-`mise run check`: gofmt check, `go mod tidy -diff`, `go vet`, tests, build. It changes no files; `mise run fmt` fixes formatting. Gap: `mise run lint` (golangci-lint 2.15.0, pinned) has no config and isn't part of check.
+`mise run check`: gofmt check, `go mod tidy -diff`, `go vet`, `go fix -diff` (modernizers), tests, build. It changes no files; `mise run fmt` fixes formatting. Gap: `mise run lint` (golangci-lint 2.15.0, pinned) has no config and isn't part of check.
 
 ## Measure
 
@@ -24,6 +24,8 @@ Base: [Effective Go](https://go.dev/doc/effective_go), [Go Code Review Comments]
 - Sub-models are value types with `Update(msg) (Model, ...)` that return the new value; the root stores the result.
 - I/O runs inside `tea.Cmd` closures that capture values, never `m` itself, and reports back through a `...Msg` type in `messages.go`.
 - Rendering per keypress is O(viewport), not O(commits) (BENCHMARKS.md, issue 2).
+
+- Modern stdlib idioms: `slices`, `maps` and `cmp` over `sort`, built-in `min`/`max`, range over int. `go fix` keeps this; check fails on its diff.
 
 ### Naming
 - Constructors are `New` / `NewX`. Messages end in `Msg`. Booleans read as predicates: `IsFocused`, `HasSelection`, `...Active`.

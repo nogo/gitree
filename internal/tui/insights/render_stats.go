@@ -55,16 +55,10 @@ func renderAuthorStats(stats []AuthorStats, width, height int) string {
 	countWidth := 6
 	pctWidth := 4
 	spacing := 3 // spaces between columns
-	nameWidth := width - countWidth - pctWidth - spacing
-	if nameWidth < 5 {
-		nameWidth = 5
-	}
+	nameWidth := max(width-countWidth-pctWidth-spacing, 5)
 
 	// Render rows (up to height-2 to account for title and padding)
-	maxRows := height - 2
-	if maxRows < 1 {
-		maxRows = 1
-	}
+	maxRows := max(height-2, 1)
 
 	for i, s := range stats {
 		if i >= maxRows {
@@ -108,16 +102,10 @@ func renderFileStats(stats []FileStats, width, height int) string {
 	// Format: path/to/file.go   89
 	countWidth := 6
 	spacing := 2
-	pathWidth := width - countWidth - spacing
-	if pathWidth < 10 {
-		pathWidth = 10
-	}
+	pathWidth := max(width-countWidth-spacing, 10)
 
 	// Render rows (up to height-2 to account for title and padding)
-	maxRows := height - 2
-	if maxRows < 1 {
-		maxRows = 1
-	}
+	maxRows := max(height-2, 1)
 
 	for i, s := range stats {
 		if i >= maxRows {

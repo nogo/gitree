@@ -2,7 +2,7 @@
 
 Understand a git repository's history in the terminal — how branches relate, when things changed, who did them — without being able to break anything.
 
-![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white)
+![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)
 
 ## Why
 
@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/nogo/gitree/main/install.sh | GITRE
 
 On Windows, download the zip from the [releases page](https://github.com/nogo/gitree/releases).
 
-Or with Go 1.25+:
+Or with Go 1.27+:
 
 ```bash
 go install github.com/nogo/gitree/cmd/gitree@latest

@@ -13,7 +13,7 @@ func generateLinearCommits(n int) []domain.Commit {
 	commits := make([]domain.Commit, n)
 	baseTime := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
 
-	for i := 0; i < n; i++ {
+	for i := range n {
 		hash := fmt.Sprintf("%040d", i) // 40-char hash
 		var parents []string
 		if i < n-1 {
@@ -152,7 +152,7 @@ func BenchmarkRenderAllRows(b *testing.B) {
 		b.Run(fmt.Sprintf("commits_%d", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				for row := 0; row < size; row++ {
+				for row := range size {
 					renderer.RenderRow(row)
 				}
 			}

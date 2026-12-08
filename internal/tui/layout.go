@@ -48,10 +48,7 @@ func (m Model) renderHeader() string {
 	// Calculate spacing to right-align repo name
 	titleLen := len("gitree")
 	repoLen := len(filepath.Base(m.repoPath))
-	spacing := m.width - titleLen - repoLen
-	if spacing < 1 {
-		spacing = 1
-	}
+	spacing := max(m.width-titleLen-repoLen, 1)
 
 	return title + strings.Repeat(" ", spacing) + repoName
 }
@@ -140,10 +137,7 @@ func (m Model) renderInsightsHeader() string {
 	// Calculate spacing to right-align repo name
 	titleLen := len("gitree") + len(" [Insights]") + len(loading)
 	repoLen := len(filepath.Base(m.repoPath))
-	spacing := m.width - titleLen - repoLen
-	if spacing < 1 {
-		spacing = 1
-	}
+	spacing := max(m.width-titleLen-repoLen, 1)
 
 	return title + mode + loading + strings.Repeat(" ", spacing) + repoName
 }
@@ -166,10 +160,7 @@ func (m Model) renderInsightsFooter() string {
 	left := commitStats
 	right := keys
 
-	spacing := m.width - len(left) - len(right)
-	if spacing < 2 {
-		spacing = 2
-	}
+	spacing := max(m.width-len(left)-len(right), 2)
 
 	return FooterStyle.Render(left + strings.Repeat(" ", spacing) + right)
 }
@@ -180,10 +171,7 @@ func (m Model) renderFooter() string {
 		left := "Search: " + m.SearchInputView()
 		right := "[Enter] [Esc]"
 
-		spacing := m.width - len("Search: ") - 40 - len(right) // textinput width is 40
-		if spacing < 2 {
-			spacing = 2
-		}
+		spacing := max(m.width-len("Search: ")-40-len(right), 2) // textinput width is 40
 
 		return FooterStyle.Render(left + strings.Repeat(" ", spacing) + right)
 	}
@@ -263,10 +251,7 @@ func (m Model) renderFooter() string {
 	left := fmt.Sprintf("%s %s%s", watchStatus, commitStats, filterStats)
 	right := keys
 
-	spacing := m.width - len(left) - len(right)
-	if spacing < 2 {
-		spacing = 2
-	}
+	spacing := max(m.width-len(left)-len(right), 2)
 
 	return FooterStyle.Render(left + strings.Repeat(" ", spacing) + right)
 }

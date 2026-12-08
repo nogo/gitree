@@ -69,11 +69,7 @@ func (m Model) renderExpanded(commit *domain.Commit, files []domain.FileChange, 
 func (m Model) renderExpandedWithLayout(commit *domain.Commit, files []domain.FileChange, fileCursor int, fileScrollOffset int, loading bool, layout RowLayout) []string {
 	// Use layout's graph width for consistent alignment
 	graphWidth := layout.Graph
-	boxWidth := m.width - graphWidth - 4 // 4 = cursor(2) + space after graph(1) + padding(1)
-
-	if boxWidth < 30 {
-		boxWidth = 30
-	}
+	boxWidth := max(m.width-graphWidth-4, 30) // 4 = cursor(2) + space after graph(1) + padding(1)
 
 	graphCont := m.graph.RenderContinuation(m.cursor)
 	// Truncate/pad continuation to match layout
@@ -168,7 +164,7 @@ func (m Model) renderTwoColumnExpanded(commit *domain.Commit, files []domain.Fil
 		rightLines = append(rightLines, "")
 	}
 
-	for i := 0; i < maxLines; i++ {
+	for i := range maxLines {
 		left := padRight(leftLines[i], leftContentWidth)
 		right := padRight(rightLines[i], rightContentWidth)
 		// Row: ║ + space + leftContent + space + │ + space + rightContent + space + ║
@@ -227,10 +223,7 @@ func (m Model) renderSingleColumnExpanded(commit *domain.Commit, files []domain.
 	// Bottom border with help text centered
 	help := " [j/k] file  [Enter] diff  [Esc] close "
 	borderWidth := totalWidth - 2 // -2 for ╚ and ╝
-	helpLen := len(help)
-	if helpLen > borderWidth {
-		helpLen = borderWidth
-	}
+	helpLen := min(len(help), borderWidth)
 	leftBorder := (borderWidth - helpLen) / 2
 	rightBorder := borderWidth - helpLen - leftBorder
 	bottomBorder := "╚" + strings.Repeat("═", leftBorder) + help + strings.Repeat("═", rightBorder) + "╝"
@@ -314,10 +307,7 @@ func (m Model) renderFilesColumn(files []domain.FileChange, cursor int, scrollOf
 	lines = append(lines, truncateWithAnsi(header, width))
 
 	// File list with scrolling
-	visibleFiles := maxVisibleFiles
-	if len(files) < visibleFiles {
-		visibleFiles = len(files)
-	}
+	visibleFiles := min(len(files), maxVisibleFiles)
 
 	// Adjust scroll offset to keep cursor visible
 	if cursor < scrollOffset {
@@ -327,10 +317,7 @@ func (m Model) renderFilesColumn(files []domain.FileChange, cursor int, scrollOf
 		scrollOffset = cursor - visibleFiles + 1
 	}
 
-	endIdx := scrollOffset + visibleFiles
-	if endIdx > len(files) {
-		endIdx = len(files)
-	}
+	endIdx := min(scrollOffset+visibleFiles, len(files))
 
 	for i := scrollOffset; i < endIdx; i++ {
 		f := files[i]
@@ -358,10 +345,7 @@ func (m Model) renderFilesColumn(files []domain.FileChange, cursor int, scrollOf
 		}
 
 		// Path (truncated)
-		pathWidth := width - 20 // space for cursor, status, stats
-		if pathWidth < 10 {
-			pathWidth = 10
-		}
+		pathWidth := max(width-20, 10) // space for cursor, status, stats
 		path := truncateStr(f.Path, pathWidth)
 
 		// Stats
@@ -465,7 +449,7 @@ func wrapText(s string, width int) []string {
 	}
 
 	var lines []string
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		line = strings.TrimSpace(line)
 		if len(line) == 0 {
 			lines = append(lines, "")

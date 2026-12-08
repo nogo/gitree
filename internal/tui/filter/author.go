@@ -1,9 +1,10 @@
 package filter
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -56,9 +57,7 @@ func NewAuthorFilter(commits []domain.Commit) AuthorFilter {
 		})
 	}
 
-	sort.Slice(authors, func(i, j int) bool {
-		return authors[i].Count > authors[j].Count
-	})
+	slices.SortFunc(authors, func(a, b AuthorEntry) int { return cmp.Compare(b.Count, a.Count) })
 
 	// Initialize selected map
 	selected := make(map[string]bool)
@@ -95,10 +94,7 @@ func (f AuthorFilter) maxVisibleItems() int {
 	// Plus border(2) + padding(2) = 4
 	// Plus scroll indicators (2 max)
 	// Total overhead = 11
-	maxItems := f.height - 11
-	if maxItems < 3 {
-		maxItems = 3
-	}
+	maxItems := max(f.height-11, 3)
 	return maxItems
 }
 
@@ -178,10 +174,7 @@ func (f AuthorFilter) View() string {
 	}
 
 	// Calculate visible range
-	endIdx := f.scrollOffset + maxVisible
-	if endIdx > totalItems {
-		endIdx = totalItems
-	}
+	endIdx := min(f.scrollOffset+maxVisible, totalItems)
 
 	for i := f.scrollOffset; i < endIdx; i++ {
 		a := f.authors[i]
@@ -213,10 +206,7 @@ func (f AuthorFilter) View() string {
 	content := strings.Join(lines, "\n")
 
 	// Calculate inner dimensions
-	innerWidth := f.width - 6
-	if innerWidth < 30 {
-		innerWidth = 30
-	}
+	innerWidth := max(f.width-6, 30)
 
 	return lipgloss.Place(
 		f.width, f.height,
@@ -281,9 +271,7 @@ func (f *AuthorFilter) UpdateAuthors(commits []domain.Commit) {
 		})
 	}
 
-	sort.Slice(authors, func(i, j int) bool {
-		return authors[i].Count > authors[j].Count
-	})
+	slices.SortFunc(authors, func(a, b AuthorEntry) int { return cmp.Compare(b.Count, a.Count) })
 
 	f.authors = authors
 

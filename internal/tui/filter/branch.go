@@ -49,10 +49,7 @@ func (f BranchFilter) maxVisibleItems() int {
 	// Plus border(2) + padding(2) = 4
 	// Plus scroll indicators (2 max)
 	// Total overhead = 11
-	maxItems := f.height - 11
-	if maxItems < 3 {
-		maxItems = 3
-	}
+	maxItems := max(f.height-11, 3)
 	return maxItems
 }
 
@@ -132,10 +129,7 @@ func (f BranchFilter) View() string {
 	}
 
 	// Calculate visible range
-	endIdx := f.scrollOffset + maxVisible
-	if endIdx > totalItems {
-		endIdx = totalItems
-	}
+	endIdx := min(f.scrollOffset+maxVisible, totalItems)
 
 	for i := f.scrollOffset; i < endIdx; i++ {
 		b := f.branches[i]
@@ -168,10 +162,7 @@ func (f BranchFilter) View() string {
 	content := strings.Join(lines, "\n")
 
 	// Calculate inner dimensions
-	innerWidth := f.width - 6
-	if innerWidth < 30 {
-		innerWidth = 30
-	}
+	innerWidth := max(f.width-6, 30)
 
 	return lipgloss.Place(
 		f.width, f.height,

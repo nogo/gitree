@@ -87,19 +87,13 @@ func (d *DiffView) SetSize(w, h int) {
 
 func (d DiffView) contentWidth() int {
 	// Account for border and padding
-	w := d.width - 6
-	if w < 20 {
-		w = 20
-	}
+	w := max(d.width-6, 20)
 	return w
 }
 
 func (d DiffView) contentHeight() int {
 	// Account for border, header, footer
-	h := d.height - 8
-	if h < 5 {
-		h = 5
-	}
+	h := max(d.height-8, 5)
 	return h
 }
 
@@ -231,10 +225,7 @@ func (d DiffView) renderHeader() string {
 	right := fmt.Sprintf("%s  %s", stats, indicator)
 
 	// Calculate spacing
-	spacing := d.contentWidth() - lipgloss.Width(left) - lipgloss.Width(right)
-	if spacing < 1 {
-		spacing = 1
-	}
+	spacing := max(d.contentWidth()-lipgloss.Width(left)-lipgloss.Width(right), 1)
 
 	return left + strings.Repeat(" ", spacing) + right
 }

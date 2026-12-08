@@ -189,10 +189,7 @@ func (m Model) renderVisibleRows() string {
 		}
 	}
 
-	endRow := m.viewOffset + availableRows
-	if endRow > len(m.commits) {
-		endRow = len(m.commits)
-	}
+	endRow := min(m.viewOffset+availableRows, len(m.commits))
 
 	// Calculate dynamic layout based on lanes needed in viewport
 	viewportLayout := m.layoutForViewport(m.viewOffset, endRow)
@@ -231,13 +228,7 @@ func (m Model) layoutForViewport(start, end int) RowLayout {
 	viewportLanes := m.graph.MaxLanesInRange(start, end)
 
 	// Use at least 1 lane, cap at MaxGraphWidth
-	graphWidth := (viewportLanes + 1) * 2
-	if graphWidth < 4 {
-		graphWidth = 4
-	}
-	if graphWidth > MaxGraphWidth {
-		graphWidth = MaxGraphWidth
-	}
+	graphWidth := min(max((viewportLanes+1)*2, 4), MaxGraphWidth)
 
 	// Tell the graph renderer the display width limit
 	// This prevents drawing connections to lanes that would be truncated
@@ -294,10 +285,7 @@ func (m *Model) syncViewport() {
 	}
 
 	// Clamp to valid range
-	maxOffset := totalLines - m.height
-	if maxOffset < 0 {
-		maxOffset = 0
-	}
+	maxOffset := max(totalLines-m.height, 0)
 	m.viewOffset = clamp(m.viewOffset, 0, maxOffset)
 }
 
@@ -325,10 +313,7 @@ func (m Model) ViewportLayout() RowLayout {
 		return m.layout
 	}
 
-	endRow := m.viewOffset + m.height
-	if endRow > len(m.commits) {
-		endRow = len(m.commits)
-	}
+	endRow := min(m.viewOffset+m.height, len(m.commits))
 
 	return m.layoutForViewport(m.viewOffset, endRow)
 }
@@ -515,10 +500,7 @@ func (m Model) buildRowWithLayout(i int, c domain.Commit, isMatch bool, layout R
 	// Message with badges (branches first, then tags)
 	badges := m.graph.RenderBranchBadges(c) + m.graph.RenderTagBadges(c)
 	badgeLen := text.Width(badges)
-	msgAvail := layout.Message - badgeLen
-	if msgAvail < 5 {
-		msgAvail = 5
-	}
+	msgAvail := max(layout.Message-badgeLen, 5)
 	message := badges + text.Truncate(c.Message, msgAvail)
 
 	return Row{

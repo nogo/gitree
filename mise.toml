@@ -52,11 +52,12 @@ run = "rm -rf bin/ && go clean"
 
 # Unlike `make all`, check changes no files: it fails and names what to fix.
 [tasks.check]
-description = "Format check, tidy check, vet, tests, build"
+description = "Format check, tidy check, vet, modernizers, tests, build"
 run = [
   "test -z \"$(gofmt -l cmd internal)\" || { gofmt -l cmd internal; echo 'gofmt: run mise run fmt' >&2; exit 1; }",
   "go mod tidy -diff",
   "go vet ./...",
+  "go fix -diff ./... >/dev/null || { echo 'go fix: run go fix ./... (repeat until clean)' >&2; exit 1; }",
   "go test ./...",
   "go build -o /dev/null ./cmd/gitree",
 ]

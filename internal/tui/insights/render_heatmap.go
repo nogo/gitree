@@ -39,10 +39,7 @@ func renderCalendar(cal CalendarData, width, height int) string {
 	// Calculate how many weeks we can display
 	weekdayLabelWidth := 4 // "Mon " etc
 	availableWidth := width - weekdayLabelWidth
-	maxWeeks := availableWidth
-	if maxWeeks < 1 {
-		maxWeeks = 1
-	}
+	maxWeeks := max(availableWidth, 1)
 
 	// Determine start week for viewport (show most recent weeks)
 	startWeek := 0
@@ -56,7 +53,7 @@ func renderCalendar(cal CalendarData, width, height int) string {
 	lines = append(lines, monthLine)
 
 	// Render each day row (7 rows for days of week)
-	for dayIdx := 0; dayIdx < 7; dayIdx++ {
+	for dayIdx := range 7 {
 		var row strings.Builder
 
 		// Weekday label (show Mon, Wed, Fri only for compactness)

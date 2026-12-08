@@ -63,13 +63,7 @@ func (h *Histogram) Recalculate(commits []domain.Commit, width int) {
 	var binCount int
 
 	// Available width for bars (minus margins)
-	maxBins := (width - 10) / 2 // each bar is ~2 chars wide
-	if maxBins < 5 {
-		maxBins = 5
-	}
-	if maxBins > 60 {
-		maxBins = 60
-	}
+	maxBins := min(max((width-10)/2, 5), 60) // each bar is ~2 chars wide
 
 	switch {
 	case duration < 30*24*time.Hour: // < 30 days: daily
@@ -212,10 +206,7 @@ func (h *Histogram) zoomIn() {
 	}
 
 	h.zoomLevel++
-	newSize := viewSize / 2
-	if newSize < 5 {
-		newSize = 5
-	}
+	newSize := max(viewSize/2, 5)
 
 	// Center on cursor
 	center := h.cursor
@@ -229,10 +220,7 @@ func (h *Histogram) zoomIn() {
 	}
 	if h.viewEnd > len(h.bins) {
 		h.viewEnd = len(h.bins)
-		h.viewStart = h.viewEnd - newSize
-		if h.viewStart < 0 {
-			h.viewStart = 0
-		}
+		h.viewStart = max(h.viewEnd-newSize, 0)
 	}
 }
 
@@ -247,10 +235,7 @@ func (h *Histogram) zoomOut() {
 
 	h.zoomLevel--
 	viewSize := h.viewEnd - h.viewStart
-	newSize := viewSize * 2
-	if newSize > len(h.bins) {
-		newSize = len(h.bins)
-	}
+	newSize := min(viewSize*2, len(h.bins))
 
 	// Center on current view
 	center := (h.viewStart + h.viewEnd) / 2
@@ -264,10 +249,7 @@ func (h *Histogram) zoomOut() {
 	}
 	if h.viewEnd > len(h.bins) {
 		h.viewEnd = len(h.bins)
-		h.viewStart = h.viewEnd - newSize
-		if h.viewStart < 0 {
-			h.viewStart = 0
-		}
+		h.viewStart = max(h.viewEnd-newSize, 0)
 	}
 
 	// Full zoom out
@@ -283,10 +265,7 @@ func (h *Histogram) panLeft() {
 		return
 	}
 	viewSize := h.viewEnd - h.viewStart
-	shift := viewSize / 4
-	if shift < 1 {
-		shift = 1
-	}
+	shift := max(viewSize/4, 1)
 	h.viewStart -= shift
 	h.viewEnd -= shift
 	if h.viewStart < 0 {
@@ -301,10 +280,7 @@ func (h *Histogram) panRight() {
 		return
 	}
 	viewSize := h.viewEnd - h.viewStart
-	shift := viewSize / 4
-	if shift < 1 {
-		shift = 1
-	}
+	shift := max(viewSize/4, 1)
 	h.viewStart += shift
 	h.viewEnd += shift
 	if h.viewEnd > len(h.bins) {

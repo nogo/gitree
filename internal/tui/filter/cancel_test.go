@@ -2,7 +2,7 @@ package filter
 
 import (
 	"reflect"
-	"sort"
+	"slices"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -27,7 +27,7 @@ type overlaySession func(leave tea.KeyMsg) (before, after []string)
 
 func sorted(s []string) []string {
 	out := append([]string{}, s...)
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

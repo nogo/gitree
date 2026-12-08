@@ -35,10 +35,7 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zo
 	}
 
 	// Available width for the timeline (minus margins)
-	availableWidth := width - 4
-	if availableWidth < len(bins) {
-		availableWidth = len(bins)
-	}
+	availableWidth := max(width-4, len(bins))
 
 	// Calculate position for each bin (evenly distributed)
 	binPositions := make([]int, len(bins))
@@ -77,13 +74,7 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zo
 		// Calculate density level (0-4)
 		level := 0
 		if bin.Count > 0 {
-			level = (bin.Count * 4) / maxCount
-			if level < 1 {
-				level = 1
-			}
-			if level > 4 {
-				level = 4
-			}
+			level = min(max((bin.Count*4)/maxCount, 1), 4)
 		}
 		char := string(densityChars[level])
 		if bin.Selected {
@@ -98,7 +89,7 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zo
 	// Line 3: Track line with selection brackets
 	var trackLine strings.Builder
 	trackLine.WriteString("  ")
-	for i := 0; i < availableWidth; i++ {
+	for i := range availableWidth {
 		if selStart >= 0 && i == selStart {
 			trackLine.WriteString(SelectedBarStyle.Render("["))
 		} else if selEnd >= 0 && i == selEnd {
@@ -115,7 +106,7 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zo
 	playheadLine.WriteString("  ")
 	if focused && cursor >= 0 && cursor < len(bins) {
 		cursorPos := binPositions[cursor]
-		for i := 0; i < availableWidth; i++ {
+		for i := range availableWidth {
 			if i == cursorPos {
 				playheadLine.WriteString(SelectedBarStyle.Render("▲"))
 			} else {
@@ -137,10 +128,7 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zo
 		}
 		// Center under playhead
 		cursorPos := binPositions[cursor]
-		padding := cursorPos - len(info)/2
-		if padding < 0 {
-			padding = 0
-		}
+		padding := max(cursorPos-len(info)/2, 0)
 		if padding+len(info) > availableWidth {
 			padding = availableWidth - len(info)
 		}
@@ -187,20 +175,11 @@ func renderDateLabels(bins []Bin, binPositions []int, width int) string {
 
 	// Determine how many labels we can fit
 	labelWidth := 8
-	maxLabels := width / labelWidth
-	if maxLabels < 2 {
-		maxLabels = 2
-	}
-	if maxLabels > 5 {
-		maxLabels = 5
-	}
-	if maxLabels > len(bins) {
-		maxLabels = len(bins)
-	}
+	maxLabels := min(min(max(width/labelWidth, 2), 5), len(bins))
 
 	// Select which bins to label
 	labelIndices := make([]int, maxLabels)
-	for i := 0; i < maxLabels; i++ {
+	for i := range maxLabels {
 		if maxLabels == 1 {
 			labelIndices[i] = 0
 		} else {
@@ -219,10 +198,7 @@ func renderDateLabels(bins []Bin, binPositions []int, width int) string {
 		pos := binPositions[idx]
 
 		// Center label on position
-		startPos := pos - len(label)/2
-		if startPos < 0 {
-			startPos = 0
-		}
+		startPos := max(pos-len(label)/2, 0)
 		if startPos+len(label) > width {
 			startPos = width - len(label)
 		}

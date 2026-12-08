@@ -3,7 +3,7 @@ package filter
 import (
 	"fmt"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -35,7 +35,7 @@ func NewTagFilter(commits []domain.Commit) TagFilter {
 	for tag := range tagSet {
 		tags = append(tags, tag)
 	}
-	sort.Strings(tags)
+	slices.Sort(tags)
 
 	// Initialize selected map (none selected by default for tag filter)
 	// Unlike branch/author filters, tag filter shows all until tags are selected
@@ -64,10 +64,7 @@ func (f *TagFilter) SetSize(w, h int) {
 
 // maxVisibleItems calculates how many items can be displayed
 func (f TagFilter) maxVisibleItems() int {
-	maxItems := f.height - 11
-	if maxItems < 3 {
-		maxItems = 3
-	}
+	maxItems := max(f.height-11, 3)
 	return maxItems
 }
 
@@ -144,10 +141,7 @@ func (f TagFilter) View() string {
 		lines = append(lines, HintStyle.Render("[Esc] Close"))
 
 		content := strings.Join(lines, "\n")
-		innerWidth := f.width - 6
-		if innerWidth < 30 {
-			innerWidth = 30
-		}
+		innerWidth := max(f.width-6, 30)
 		return lipgloss.Place(
 			f.width, f.height,
 			lipgloss.Center, lipgloss.Center,
@@ -164,10 +158,7 @@ func (f TagFilter) View() string {
 	}
 
 	// Calculate visible range
-	endIdx := f.scrollOffset + maxVisible
-	if endIdx > totalItems {
-		endIdx = totalItems
-	}
+	endIdx := min(f.scrollOffset+maxVisible, totalItems)
 
 	for i := f.scrollOffset; i < endIdx; i++ {
 		tag := f.tags[i]
@@ -195,10 +186,7 @@ func (f TagFilter) View() string {
 	content := strings.Join(lines, "\n")
 
 	// Calculate inner dimensions
-	innerWidth := f.width - 6
-	if innerWidth < 30 {
-		innerWidth = 30
-	}
+	innerWidth := max(f.width-6, 30)
 
 	return lipgloss.Place(
 		f.width, f.height,
@@ -250,7 +238,7 @@ func (f *TagFilter) UpdateTags(commits []domain.Commit) {
 	for tag := range tagSet {
 		tags = append(tags, tag)
 	}
-	sort.Strings(tags)
+	slices.Sort(tags)
 
 	f.tags = tags
 

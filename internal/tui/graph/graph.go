@@ -110,8 +110,8 @@ func (r *Renderer) RenderBranchBadges(c domain.Commit) string {
 	groups := make(map[string]*branchInfo)
 
 	for _, ref := range c.BranchRefs {
-		if strings.HasPrefix(ref, "origin/") {
-			baseName := strings.TrimPrefix(ref, "origin/")
+		if after, ok := strings.CutPrefix(ref, "origin/"); ok {
+			baseName := after
 			if groups[baseName] == nil {
 				groups[baseName] = &branchInfo{}
 			}

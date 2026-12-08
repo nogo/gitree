@@ -1,7 +1,8 @@
 package insights
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"time"
 
 	"github.com/nogo/gitree/internal/domain"
@@ -63,9 +64,7 @@ func ComputeAuthorStats(commits []domain.Commit, topN int) []AuthorStats {
 	}
 
 	// Sort by commit count descending
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].Commits > result[j].Commits
-	})
+	slices.SortFunc(result, func(a, b AuthorStats) int { return cmp.Compare(b.Commits, a.Commits) })
 
 	// Limit to topN
 	if topN > 0 && len(result) > topN {
@@ -104,9 +103,7 @@ func ComputeFileStats(files map[string][]domain.FileChange, topN int) []FileStat
 	}
 
 	// Sort by change count descending
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].ChangeCount > result[j].ChangeCount
-	})
+	slices.SortFunc(result, func(a, b FileStats) int { return cmp.Compare(b.ChangeCount, a.ChangeCount) })
 
 	// Limit to topN
 	if topN > 0 && len(result) > topN {

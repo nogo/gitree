@@ -34,7 +34,7 @@ func createBenchRepo(b *testing.B, numCommits int) string {
 
 	// Create commits
 	baseTime := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC)
-	for i := 0; i < numCommits; i++ {
+	for i := range numCommits {
 		filename := fmt.Sprintf("file%d.txt", i%10) // Rotate through 10 files
 		content := fmt.Sprintf("Content for commit %d\n", i)
 

@@ -38,16 +38,10 @@ func (v InsightsView) View() string {
 // renderWideLayout renders side-by-side stats and heatmap.
 func (v InsightsView) renderWideLayout() string {
 	// Stats panel takes 40% of width, heatmap takes 60%
-	statsPanelWidth := v.width * 40 / 100
-	if statsPanelWidth < 30 {
-		statsPanelWidth = 30
-	}
+	statsPanelWidth := max(v.width*40/100, 30)
 	heatmapPanelWidth := v.width - statsPanelWidth - 3 // 3 for gap " │ "
 
-	panelHeight := v.height
-	if panelHeight < 10 {
-		panelHeight = 10
-	}
+	panelHeight := max(v.height, 10)
 
 	statsPanel := v.renderStatsPanel(statsPanelWidth, panelHeight)
 	heatmapPanel := v.renderHeatmapPanel(heatmapPanelWidth, panelHeight)
@@ -66,7 +60,7 @@ func (v InsightsView) renderWideLayout() string {
 	// Build vertical separator spanning full height
 	sepStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("238"))
 	var sepLines []string
-	for i := 0; i < panelHeight; i++ {
+	for range panelHeight {
 		sepLines = append(sepLines, sepStyle.Render("│"))
 	}
 	separator := strings.Join(sepLines, "\n")
@@ -139,10 +133,7 @@ func (v InsightsView) renderAuthorsSection(width, height int) string {
 	}
 
 	// Render author rows (leave room for title)
-	maxRows := height - 1
-	if maxRows < 1 {
-		maxRows = 1
-	}
+	maxRows := max(height-1, 1)
 
 	for i, author := range v.authorStats {
 		if i >= maxRows {
@@ -156,10 +147,7 @@ func (v InsightsView) renderAuthorsSection(width, height int) string {
 
 		// Truncate name to fit
 		name := author.Name
-		maxNameLen := width - 15 // space for count and percentage
-		if maxNameLen < 10 {
-			maxNameLen = 10
-		}
+		maxNameLen := max(width-15, 10) // space for count and percentage
 		if len(name) > maxNameLen {
 			name = name[:maxNameLen-1] + "..."
 		}
@@ -190,10 +178,7 @@ func (v InsightsView) renderFilesSection(width, height int) string {
 	}
 
 	// Render file rows (leave room for title)
-	maxRows := height - 1
-	if maxRows < 1 {
-		maxRows = 1
-	}
+	maxRows := max(height-1, 1)
 
 	for i, file := range v.fileStats {
 		if i >= maxRows {
@@ -207,10 +192,7 @@ func (v InsightsView) renderFilesSection(width, height int) string {
 
 		// Truncate path to fit (keep end of path)
 		path := file.Path
-		maxPathLen := width - 15 // space for count and percentage
-		if maxPathLen < 10 {
-			maxPathLen = 10
-		}
+		maxPathLen := max(width-15, 10) // space for count and percentage
 		if len(path) > maxPathLen {
 			path = "..." + path[len(path)-maxPathLen+3:]
 		}
@@ -235,10 +217,7 @@ func (v InsightsView) renderHeatmapPanel(width, height int) string {
 	lines = append(lines, title)
 
 	// Render calendar (leave room for title)
-	calendarHeight := height - 1
-	if calendarHeight < 8 {
-		calendarHeight = 8
-	}
+	calendarHeight := max(height-1, 8)
 
 	calendar := renderCalendar(v.calendar, width, calendarHeight)
 	lines = append(lines, calendar)

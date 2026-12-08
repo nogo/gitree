@@ -113,7 +113,7 @@ func IsNewer(current, latest string) bool {
 	currentParts := parseVersion(current)
 	latestParts := parseVersion(latest)
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if latestParts[i] > currentParts[i] {
 			return true
 		}

@@ -80,10 +80,7 @@ func (h AuthorHighlight) maxVisibleItems() int {
 	// Plus border(2) + padding(2) = 4
 	// Plus scroll indicators (2 max)
 	// Total overhead = 11
-	maxItems := h.height - 11
-	if maxItems < 3 {
-		maxItems = 3
-	}
+	maxItems := max(h.height-11, 3)
 	return maxItems
 }
 
@@ -149,10 +146,7 @@ func (h AuthorHighlight) View() string {
 	}
 
 	// Calculate visible range
-	endIdx := h.scrollOffset + maxVisible
-	if endIdx > total {
-		endIdx = total
-	}
+	endIdx := min(h.scrollOffset+maxVisible, total)
 
 	// Render visible items (index 0 = None, index 1..N = authors)
 	for i := h.scrollOffset; i < endIdx; i++ {
@@ -198,10 +192,7 @@ func (h AuthorHighlight) View() string {
 
 	content := strings.Join(lines, "\n")
 
-	innerWidth := h.width - 6
-	if innerWidth < 30 {
-		innerWidth = 30
-	}
+	innerWidth := max(h.width-6, 30)
 
 	return lipgloss.Place(
 		h.width, h.height,
