@@ -226,10 +226,11 @@ var (
 	barHints   = []hint{{"[tab]complete", 0}, {"[↑↓]pick", 2}, {"[enter]apply", 0}, {"[esc]cancel", 1}, {"[ctrl+w]delete word", 3}, {"[ctrl+u]clear line", 2}}
 )
 
-// timelineHints name the end Space sets next. The range filters while it
+// timelineHints say what Space does: both ends, or the end it sets next
+// while one is set. The range filters while it
 // changes; leaving keeps it.
 func (m Model) timelineHints() []hint {
-	space := hint{"[space]start", 0}
+	space := hint{"[space]start/end", 0}
 	if m.histogram.IsMarking() {
 		space = hint{"[space]end", 0}
 	}

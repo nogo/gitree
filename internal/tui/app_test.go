@@ -375,7 +375,7 @@ func TestInsights_RepoDataForAnOlderLoadIsDropped(t *testing.T) {
 
 func TestTimeline_FooterNamesTheEndSpaceSetsNext(t *testing.T) {
 	m := send(newTestModel(), key("tab"))
-	for _, want := range []string{"[space]start", "[space]end", "[space]start"} {
+	for _, want := range []string{"[space]start/end", "[space]end", "[space]start/end"} {
 		if footer := text.Strip(m.View().Content); !strings.Contains(footer, want) {
 			t.Fatalf("footer lacks %s", want)
 		}

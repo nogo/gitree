@@ -192,7 +192,7 @@ gitree                                                                          
   Sep 01 '26       Sep 22 '26             Oct 13 '26             Nov 03 '26         Nov 24 '26
   ⣿ ⣿    ⣿       ⣿⣿ ⣿ ⣿ ⣿  ⣿⣿      ⣿  ⣿⣿  ⣿   ⣿ ⣿                    ⣿               ⣿      ⣿⣿
   ━━━━━━━━━━━━━━━━━━━━━━[━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━▲━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-date:2026-09-22..2026-10-21 = Sep 22 '26 → Oct 21 '26 · cursor Oct 20   [space]start [enter]back
+date:2026-09-22..2026-10-21 = Sep 22 '26 → Oct 21 '26 · cursor Oct 20   [space]start/end [enter]back
 ```
 
 ## Insights 1: Overview

@@ -44,7 +44,7 @@ Settled choices and why. Change one only on purpose, and change it here.
 - **One bar per column, height linear in the commit count.** Bars touch, so the timeline reads as a curve; a bin spans at least a day, because the range is written as whole days. A log scale was dropped: on a busy repository like kubernetes every bar reached full height. Linear lets one busy period push quiet ones down to the lowest bar, which still shows.
 - **Search matches show as marks on the timeline,** so you see when matches happened, not just where.
 - **Leaving the timeline keeps the range.** `Enter`, `Tab`, `Esc` and `q` go back to the graph; `x` clears the range. Zoom-to-range on `Enter` was dropped as redundant.
-- **`Space` sets a range: one end, then the other.** It replaced `[` and `]`: one key, both ends set where the cursor is, in either direction. The first press already filters to its bin; the footer names the end that comes next. Leaving the timeline forgets a half-set range.
+- **`Space` sets a range: one end, then the other.** It replaced `[` and `]`: one key, both ends set where the cursor is, in either direction. The first press already filters to its bin; the footer shows `[space]start/end`, and `[space]end` while one end is set. Leaving the timeline forgets a half-set range.
 
 ## Keys and navigation
 
