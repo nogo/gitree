@@ -792,49 +792,56 @@ func (m *Model) ApplyInitialFilters(branch, author, tag string) {
 
 // renderHelp renders the help overlay
 func (m Model) renderHelp() string {
-	help := `Keyboard Shortcuts
+	// Two columns so the whole list fits an 80x24 terminal.
+	left := `Navigation
+  j/k ↑/↓     Move cursor
+  Ctrl+d/u    Page down/up
+  g/G         First/last commit
+  Enter       Expand commit
+  i           Insights view
+  h           This help
+  q           Quit
 
- Navigation
-   j/↓  k/↑       Move cursor
-   Ctrl+d/u      Page down/up
-   g/G           Jump to first/last
-   Enter         Expand commit
+Filters
+  b/a/t       Branch/author/tag
+  A           Highlight author
+  c           Clear all filters
 
- Filters
-   a             Author filter
-   b             Branch filter
-   t             Tag filter
-   A             Author highlight
-   r             Range (histogram)
-   c             Clear all filters
+Search
+  /           Search
+  n/N         Next/prev match`
 
- Search
-   /             Start search
-   n/N           Next/prev match
+	right := `Histogram
+  r           Show/hide
+  Tab         Focus / back
+  h/l ←/→     Move cursor
+  [ / ]       Range start / end
+  Space       Start or extend range
+  Enter       Zoom to range
+  +/- H/L     Zoom, pan
+  Esc         Clear range
 
- Histogram (when focused)
-   h/l ←/→       Move selection
-   Space         Toggle selection
-   [/]           Set start/end
-   +/-           Zoom in/out
-   Enter         Apply filter
-   Tab           Return to list
+Expanded commit and diff
+  j/k         Next file / scroll
+  Enter       Open diff
+  h/l         Prev/next file
+  Esc         Close`
 
- General
-   i             Insights view
-   h             This help
-   q             Quit
-
-Press any key to close`
+	body := lipgloss.JoinVertical(lipgloss.Left,
+		HelpTitleStyle.Render("Keyboard Shortcuts"),
+		lipgloss.JoinHorizontal(lipgloss.Top, left, "  ", right),
+		"",
+		HelpHintStyle.Render("Esc, q or h to close"),
+	)
 
 	style := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("62")).
-		Padding(1, 2)
+		Padding(0, 2)
 
 	return lipgloss.Place(
 		m.width, m.height,
 		lipgloss.Center, lipgloss.Center,
-		style.Render(help),
+		style.Render(body),
 	)
 }

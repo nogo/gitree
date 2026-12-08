@@ -22,6 +22,13 @@ var (
 	ColumnHeaderStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("245"))
 
+	HelpTitleStyle = lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("205"))
+
+	HelpHintStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("241"))
+
 	BorderStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("62"))
