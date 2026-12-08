@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"math/bits"
 	"slices"
 
 	"github.com/nogo/gitree/internal/domain"
@@ -22,7 +23,42 @@ type GraphLayout struct {
 	Nodes       []*CommitNode
 	HashToNode  map[string]*CommitNode
 	MaxLanes    int
-	ActiveLanes []map[int]bool // active lanes at each row (computed during assignLanes)
+	ActiveLanes []LaneSet // lanes with a line through each row (computed during assignLanes)
+}
+
+// LaneSet is the set of lanes with a line passing through one row, as a
+// bitset: lane n is bit n%64 of word n/64. A map per row cost ~50x more on
+// repositories with many parallel branches.
+type LaneSet []uint64
+
+// Has reports whether lane is in the set.
+func (s LaneSet) Has(lane int) bool {
+	w := lane / 64
+	return lane >= 0 && w < len(s) && s[w]&(1<<(lane%64)) != 0
+}
+
+// Max returns the highest lane in the set, or -1 if it is empty.
+func (s LaneSet) Max() int {
+	for w, v := range slices.Backward(s) {
+		if v != 0 {
+			return w*64 + 63 - bits.LeadingZeros64(v)
+		}
+	}
+	return -1
+}
+
+// newLaneSet returns the set of active lanes plus lane.
+func newLaneSet(active map[int]string, lane int) LaneSet {
+	top := lane
+	for l := range active {
+		top = max(top, l)
+	}
+	s := make(LaneSet, top/64+1)
+	s[lane/64] |= 1 << (lane % 64)
+	for l := range active {
+		s[l/64] |= 1 << (l % 64)
+	}
+	return s
 }
 
 // BuildLayout constructs the graph layout from commits
@@ -94,7 +130,7 @@ func (l *GraphLayout) assignLanes() {
 	var freeLanes []int
 
 	// Initialize storage for active lanes at each row
-	l.ActiveLanes = make([]map[int]bool, len(l.Nodes))
+	l.ActiveLanes = make([]LaneSet, len(l.Nodes))
 
 	for i, node := range l.Nodes {
 		// Find which lanes are targeting this commit
@@ -168,13 +204,8 @@ func (l *GraphLayout) assignLanes() {
 			}
 		}
 
-		// Store active lanes for this row (copy the current state)
-		l.ActiveLanes[i] = make(map[int]bool)
-		for lane := range activeLanes {
-			l.ActiveLanes[i][lane] = true
-		}
-		// Also include the node's own lane
-		l.ActiveLanes[i][assignedLane] = true
+		// Snapshot the active lanes for this row, plus the node's own lane
+		l.ActiveLanes[i] = newLaneSet(activeLanes, assignedLane)
 	}
 
 	// Ensure at least 1 lane
@@ -185,9 +216,9 @@ func (l *GraphLayout) assignLanes() {
 
 // ActiveLanesAt returns which lanes are active at a given row
 // Uses pre-computed values from assignLanes
-func (l *GraphLayout) ActiveLanesAt(row int) map[int]bool {
+func (l *GraphLayout) ActiveLanesAt(row int) LaneSet {
 	if row < 0 || row >= len(l.ActiveLanes) {
-		return make(map[int]bool)
+		return nil
 	}
 	return l.ActiveLanes[row]
 }
@@ -202,11 +233,7 @@ func (l *GraphLayout) MaxLaneAt(row int) int {
 	maxLane := node.Lane
 
 	// Check active lanes
-	for lane := range l.ActiveLanes[row] {
-		if lane > maxLane {
-			maxLane = lane
-		}
-	}
+	maxLane = max(maxLane, l.ActiveLanes[row].Max())
 
 	// Check merge/fork connections
 	for _, lane := range node.MergeFrom {

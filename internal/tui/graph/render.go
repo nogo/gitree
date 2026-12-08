@@ -60,7 +60,7 @@ func (r *RowRenderer) RenderRow(row int) string {
 		if lane == node.Lane {
 			cellChar = CharNode
 			cellColor = lane
-		} else if activeLanes[lane] {
+		} else if activeLanes.Has(lane) {
 			cellChar = CharVertical
 			cellColor = lane
 		} else {
@@ -189,7 +189,7 @@ func (r *RowRenderer) RenderRowDimmed(row int) string {
 		if lane == node.Lane {
 			cellChar = CharNode
 			hasContent = true
-		} else if activeLanes[lane] {
+		} else if activeLanes.Has(lane) {
 			cellChar = CharVertical
 			hasContent = true
 		} else {
@@ -304,7 +304,7 @@ func (r *RowRenderer) RenderContinuation(row int) string {
 
 	var result strings.Builder
 	for lane := range maxLanes {
-		if activeLanes[lane] {
+		if activeLanes.Has(lane) {
 			result.WriteString(r.colorForLane(lane).Render(string(CharVertical)))
 		} else {
 			result.WriteRune(CharSpace)
