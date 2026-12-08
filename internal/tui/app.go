@@ -395,12 +395,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 
 		case "b":
-			m.filters.BranchFilter().SetSize(m.width, m.height)
+			m.filters.BranchFilter().Open(m.width, m.height)
 			m.showBranchFilter = true
 			return m, nil
 
 		case "a":
-			m.filters.AuthorFilter().SetSize(m.width, m.height)
+			m.filters.AuthorFilter().Open(m.width, m.height)
 			m.showAuthorFilter = true
 			return m, nil
 
@@ -410,7 +410,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 
 		case "t":
-			m.filters.TagFilter().SetSize(m.width, m.height)
+			m.filters.TagFilter().Open(m.width, m.height)
 			m.showTagFilter = true
 			return m, nil
 

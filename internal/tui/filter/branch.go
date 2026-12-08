@@ -2,6 +2,7 @@ package filter
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,6 +13,7 @@ import (
 type BranchFilter struct {
 	branches     []domain.Branch
 	selected     map[string]bool // branch name → visible
+	onOpen       map[string]bool // selection when Open ran; Esc restores it
 	cursor       int
 	scrollOffset int
 	width        int
@@ -27,6 +29,13 @@ func NewBranchFilter(branches []domain.Branch) BranchFilter {
 		branches: branches,
 		selected: selected,
 	}
+}
+
+// Open prepares the overlay for display. Esc restores the selection as it
+// is now; Enter keeps the edits.
+func (f *BranchFilter) Open(w, h int) {
+	f.SetSize(w, h)
+	f.onOpen = maps.Clone(f.selected)
 }
 
 func (f *BranchFilter) SetSize(w, h int) {
@@ -96,6 +105,9 @@ func (f BranchFilter) Update(msg tea.Msg) (BranchFilter, tea.Cmd, bool, bool) {
 		case "enter":
 			return f, nil, true, false // Done, apply filter
 		case "esc":
+			if f.onOpen != nil {
+				f.selected = f.onOpen
+			}
 			return f, nil, false, true // Cancelled
 		}
 	}

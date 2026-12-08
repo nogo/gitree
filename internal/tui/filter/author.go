@@ -2,6 +2,7 @@ package filter
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 
@@ -19,6 +20,7 @@ type AuthorEntry struct {
 type AuthorFilter struct {
 	authors      []AuthorEntry
 	selected     map[string]bool // normalized name → selected
+	onOpen       map[string]bool // selection when Open ran; Esc restores it
 	cursor       int
 	scrollOffset int
 	width        int
@@ -73,6 +75,13 @@ func NewAuthorFilter(commits []domain.Commit) AuthorFilter {
 // normalizeName normalizes author name for grouping
 func normalizeName(name string) string {
 	return strings.ToLower(strings.TrimSpace(name))
+}
+
+// Open prepares the overlay for display. Esc restores the selection as it
+// is now; Enter keeps the edits.
+func (f *AuthorFilter) Open(w, h int) {
+	f.SetSize(w, h)
+	f.onOpen = maps.Clone(f.selected)
 }
 
 func (f *AuthorFilter) SetSize(w, h int) {
@@ -142,6 +151,9 @@ func (f AuthorFilter) Update(msg tea.Msg) (AuthorFilter, tea.Cmd, bool, bool) {
 		case "enter":
 			return f, nil, true, false // Done, apply filter
 		case "esc":
+			if f.onOpen != nil {
+				f.selected = f.onOpen
+			}
 			return f, nil, false, true // Cancelled
 		}
 	}
