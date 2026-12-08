@@ -23,7 +23,7 @@ Someone opens an unfamiliar or busy repository and answers "what happened, when,
 ## Constraints
 
 - A keypress costs O(viewport), never O(commits): only visible rows render.
-- Loading is a single history walk over all refs, O(commits). 34k commits with 2,400 refs load in about 1.5 s on an M1 Pro (BENCHMARKS.md).
+- Loading is a single history walk over all refs, O(commits). Its time on a large repo (34k commits, 2,400 refs) is unmeasured; BENCHMARKS.md has the numbers from an earlier loader.
 - Git I/O runs in `tea.Cmd` closures, so the UI never blocks on disk.
 - Insights reads file changes for at most the 200 newest commits in view. Author stats use all commits.
 

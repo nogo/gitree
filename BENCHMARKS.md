@@ -21,6 +21,8 @@
 - Zed repository: 1.47 seconds
 - **Improvement: 556x faster**
 
+**Now:** one O(commits) walk over all refs, remotes included (`All: true`, cf8dc39). It replaced the HEAD + local approach after these numbers; the Zed load time hasn't been re-measured since.
+
 ### Issue 2: O(n) Navigation
 
 **Before:** Every keypress re-rendered ALL rows.
