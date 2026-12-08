@@ -45,7 +45,7 @@ func (r *RowRenderer) RenderRow(row int) string {
 		return strings.Repeat(" ", maxLanes*2)
 	}
 
-	node := r.layout.Nodes[row]
+	node := &r.layout.Nodes[row]
 	activeLanes := r.layout.ActiveLanesAt(row)
 
 	// Build the graph string with fixed-width cells
@@ -177,7 +177,7 @@ func (r *RowRenderer) RenderRowDimmed(row int) string {
 		return strings.Repeat(" ", maxLanes*2)
 	}
 
-	node := r.layout.Nodes[row]
+	node := &r.layout.Nodes[row]
 	activeLanes := r.layout.ActiveLanesAt(row)
 
 	var result strings.Builder

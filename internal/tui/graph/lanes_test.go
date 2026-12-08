@@ -83,27 +83,6 @@ func TestBuildLayout_SingleCommit(t *testing.T) {
 	}
 }
 
-func TestHashMatch(t *testing.T) {
-	tests := []struct {
-		a, b   string
-		expect bool
-	}{
-		{"abc123", "abc123", true},
-		{"abc1234567890", "abc1234", true},
-		{"abc1234", "abc1234567890", true},
-		{"abc1234", "def5678", false},
-		{"", "", true},
-		{"abc", "abc", true},
-	}
-
-	for _, tc := range tests {
-		got := hashMatch(tc.a, tc.b)
-		if got != tc.expect {
-			t.Errorf("hashMatch(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.expect)
-		}
-	}
-}
-
 func TestInsertSorted(t *testing.T) {
 	tests := []struct {
 		input  []int

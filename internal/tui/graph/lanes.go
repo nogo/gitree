@@ -7,21 +7,16 @@ import (
 	"github.com/nogo/gitree/internal/domain"
 )
 
-// CommitNode extends commit data with graph layout information
+// CommitNode is the graph layout of one commit row.
 type CommitNode struct {
-	Hash      string
-	Parents   []string
-	Children  []string // computed: hashes of commits that have this as parent
-	Lane      int      // assigned column
-	Row       int      // index in display order
-	MergeFrom []int    // lanes merging INTO this commit (for └ rendering)
-	ForkTo    []int    // lanes forking FROM this commit (for ┐ rendering)
+	Lane      int   // assigned column
+	MergeFrom []int // lanes merging INTO this commit (for └ rendering)
+	ForkTo    []int // lanes forking FROM this commit (for ┐ rendering)
 }
 
 // GraphLayout holds the complete graph structure
 type GraphLayout struct {
-	Nodes       []*CommitNode
-	HashToNode  map[string]*CommitNode
+	Nodes       []CommitNode // one per commit, in display order
 	MaxLanes    int
 	ActiveLanes []LaneSet // lanes with a line through each row (computed during assignLanes)
 }
@@ -47,171 +42,99 @@ func (s LaneSet) Max() int {
 	return -1
 }
 
-// newLaneSet returns the set of active lanes plus lane.
-func newLaneSet(active map[int]string, lane int) LaneSet {
-	top := lane
-	for l := range active {
-		top = max(top, l)
+func (s *LaneSet) add(lane int) {
+	for len(*s) <= lane/64 {
+		*s = append(*s, 0)
 	}
-	s := make(LaneSet, top/64+1)
-	s[lane/64] |= 1 << (lane % 64)
-	for l := range active {
-		s[l/64] |= 1 << (l % 64)
+	(*s)[lane/64] |= 1 << (lane % 64)
+}
+
+func (s LaneSet) remove(lane int) {
+	if lane/64 < len(s) {
+		s[lane/64] &^= 1 << (lane % 64)
 	}
-	return s
+}
+
+// with returns a trimmed copy of s plus lane; s is unchanged.
+func (s LaneSet) with(lane int) LaneSet {
+	n := len(s)
+	for n > 0 && s[n-1] == 0 {
+		n--
+	}
+	out := make(LaneSet, max(n, lane/64+1))
+	copy(out, s[:n])
+	out.add(lane)
+	return out
 }
 
 // BuildLayout constructs the graph layout from commits
 // Commits are expected in display order (newest first)
 func BuildLayout(commits []domain.Commit) *GraphLayout {
-	if len(commits) == 0 {
-		return &GraphLayout{
-			Nodes:      nil,
-			HashToNode: make(map[string]*CommitNode),
-			MaxLanes:   1,
-		}
-	}
-
-	layout := &GraphLayout{
-		Nodes:      make([]*CommitNode, len(commits)),
-		HashToNode: make(map[string]*CommitNode, len(commits)),
-		MaxLanes:   0, // Will grow as lanes are allocated
-	}
-
-	// Step 1: Create nodes and build hash lookup
-	for i, c := range commits {
-		node := &CommitNode{
-			Hash:    c.Hash,
-			Parents: c.Parents,
-			Row:     i,
-		}
-		layout.Nodes[i] = node
-		layout.HashToNode[c.Hash] = node
-		// Also index by short hash prefix for flexible matching
-		if len(c.Hash) >= 7 {
-			layout.HashToNode[c.Hash[:7]] = node
-		}
-	}
-
-	// Step 2: Build children relationships
-	for _, node := range layout.Nodes {
-		for _, parentHash := range node.Parents {
-			if parent := layout.findNode(parentHash); parent != nil {
-				parent.Children = append(parent.Children, node.Hash)
-			}
-		}
-	}
-
-	// Step 3: Assign lanes
-	layout.assignLanes()
-
+	layout := &GraphLayout{Nodes: make([]CommitNode, len(commits))}
+	layout.assignLanes(commits)
 	return layout
 }
 
-// findNode looks up a node by hash (supports partial hash matching)
-func (l *GraphLayout) findNode(hash string) *CommitNode {
-	if node, ok := l.HashToNode[hash]; ok {
-		return node
-	}
-	// Try prefix match for short hashes
-	if len(hash) >= 7 {
-		if node, ok := l.HashToNode[hash[:7]]; ok {
-			return node
+// assignLanes processes commits top-to-bottom assigning lane positions. A
+// lane is active while it waits for a commit further down: the first parent
+// of the commit above it.
+func (l *GraphLayout) assignLanes(commits []domain.Commit) {
+	waiting := make(map[string][]int) // hash → lanes waiting for that commit
+	var active LaneSet                // lanes currently waiting
+	var freeLanes []int               // released lanes, sorted, reused lowest first
+
+	allocate := func() int {
+		if len(freeLanes) > 0 {
+			lane := freeLanes[0]
+			freeLanes = freeLanes[1:]
+			return lane
 		}
+		l.MaxLanes++
+		return l.MaxLanes - 1
 	}
-	return nil
-}
+	release := func(lane int) {
+		active.remove(lane)
+		freeLanes = insertSorted(freeLanes, lane)
+	}
+	waitFor := func(lane int, hash string) {
+		active.add(lane)
+		waiting[hash] = append(waiting[hash], lane)
+	}
 
-// assignLanes processes commits top-to-bottom assigning lane positions
-func (l *GraphLayout) assignLanes() {
-	// activeLanes[lane] = hash of commit this lane is "waiting for"
-	activeLanes := make(map[int]string)
-	// freeLanes tracks lanes that can be reused (sorted for determinism)
-	var freeLanes []int
+	l.ActiveLanes = make([]LaneSet, len(commits))
+	for i := range commits {
+		c, node := &commits[i], &l.Nodes[i]
 
-	// Initialize storage for active lanes at each row
-	l.ActiveLanes = make([]LaneSet, len(l.Nodes))
+		targeting := waiting[c.Hash]
+		delete(waiting, c.Hash)
+		slices.Sort(targeting)
 
-	for i, node := range l.Nodes {
-		// Find which lanes are targeting this commit
-		var targetingLanes []int
-		for lane, targetHash := range activeLanes {
-			if hashMatch(targetHash, node.Hash) {
-				targetingLanes = append(targetingLanes, lane)
-			}
-		}
-
-		// Sort targeting lanes for deterministic behavior
-		slices.Sort(targetingLanes)
-
-		var assignedLane int
-		if len(targetingLanes) > 0 {
-			// Use leftmost targeting lane for the node
-			assignedLane = targetingLanes[0]
-
-			// Other targeting lanes merge here
-			if len(targetingLanes) > 1 {
-				for _, lane := range targetingLanes[1:] {
-					node.MergeFrom = append(node.MergeFrom, lane)
-					delete(activeLanes, lane)
-					freeLanes = insertSorted(freeLanes, lane)
-				}
+		if len(targeting) > 0 {
+			// Leftmost waiting lane continues; the others merge here.
+			node.Lane = targeting[0]
+			for _, lane := range targeting[1:] {
+				node.MergeFrom = append(node.MergeFrom, lane)
+				release(lane)
 			}
 		} else {
-			// No lane targeting this commit - allocate new lane
-			if len(freeLanes) > 0 {
-				assignedLane = freeLanes[0]
-				freeLanes = freeLanes[1:]
-			} else {
-				assignedLane = l.MaxLanes
-				l.MaxLanes++
-			}
+			node.Lane = allocate()
 		}
 
-		node.Lane = assignedLane
-
-		// Update max lanes
-		if assignedLane+1 > l.MaxLanes {
-			l.MaxLanes = assignedLane + 1
-		}
-
-		// Handle parents
-		if len(node.Parents) == 0 {
-			// Root commit - free this lane
-			delete(activeLanes, assignedLane)
-			freeLanes = insertSorted(freeLanes, assignedLane)
+		if len(c.Parents) == 0 {
+			release(node.Lane) // root commit
 		} else {
-			// First parent continues in same lane
-			activeLanes[assignedLane] = node.Parents[0]
-
-			// Additional parents get new lanes (fork)
-			for _, parentHash := range node.Parents[1:] {
-				var newLane int
-				if len(freeLanes) > 0 {
-					newLane = freeLanes[0]
-					freeLanes = freeLanes[1:]
-				} else {
-					newLane = l.MaxLanes
-					l.MaxLanes++
-				}
-				activeLanes[newLane] = parentHash
-				node.ForkTo = append(node.ForkTo, newLane)
-
-				// Update max lanes
-				if newLane+1 > l.MaxLanes {
-					l.MaxLanes = newLane + 1
-				}
+			waitFor(node.Lane, c.Parents[0])
+			for _, parent := range c.Parents[1:] {
+				lane := allocate()
+				waitFor(lane, parent)
+				node.ForkTo = append(node.ForkTo, lane)
 			}
 		}
 
-		// Snapshot the active lanes for this row, plus the node's own lane
-		l.ActiveLanes[i] = newLaneSet(activeLanes, assignedLane)
+		l.ActiveLanes[i] = active.with(node.Lane)
 	}
 
-	// Ensure at least 1 lane
-	if l.MaxLanes < 1 {
-		l.MaxLanes = 1
-	}
+	l.MaxLanes = max(l.MaxLanes, 1)
 }
 
 // ActiveLanesAt returns which lanes are active at a given row
@@ -229,39 +152,15 @@ func (l *GraphLayout) MaxLaneAt(row int) int {
 		return 0
 	}
 
-	node := l.Nodes[row]
-	maxLane := node.Lane
-
-	// Check active lanes
-	maxLane = max(maxLane, l.ActiveLanes[row].Max())
-
-	// Check merge/fork connections
+	node := &l.Nodes[row]
+	maxLane := max(node.Lane, l.ActiveLanes[row].Max())
 	for _, lane := range node.MergeFrom {
-		if lane > maxLane {
-			maxLane = lane
-		}
+		maxLane = max(maxLane, lane)
 	}
 	for _, lane := range node.ForkTo {
-		if lane > maxLane {
-			maxLane = lane
-		}
+		maxLane = max(maxLane, lane)
 	}
-
 	return maxLane
-}
-
-// hashMatch checks if two hashes match (handling short hash prefixes)
-func hashMatch(a, b string) bool {
-	if a == b {
-		return true
-	}
-	if len(a) >= 7 && len(b) >= 7 {
-		minLen := min(len(a), len(b))
-		if minLen >= 7 {
-			return a[:minLen] == b[:minLen]
-		}
-	}
-	return false
 }
 
 // insertSorted inserts v into sorted slice s maintaining order
