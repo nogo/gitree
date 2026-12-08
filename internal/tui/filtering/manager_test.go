@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/nogo/gitree/internal/domain"
+	"github.com/nogo/gitree/internal/tui/query"
 )
 
 // testRepo builds this history, newest first:
@@ -55,111 +56,67 @@ func assertResult(t *testing.T, got Result, wantHashes []string, wantFiltered bo
 
 var allHashes = []string{"f5", "m4", "h6", "f3", "m2", "m1"}
 
-func TestApplyFilters_NoFilterReturnsAllCommits(t *testing.T) {
+// apply parses line as a query line and applies its filters.
+func apply(t *testing.T, line string) Result {
+	t.Helper()
+	q, err := query.Parse(line, time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
 	m := New(testRepo())
-	assertResult(t, m.ApplyFilters(), allHashes, false)
+	m.SetQuery(q)
+	return m.ApplyFilters()
 }
 
-func TestApplyFilters_Branch(t *testing.T) {
+func TestApplyFilters_NoFilterReturnsAllCommits(t *testing.T) {
+	assertResult(t, apply(t, ""), allHashes, false)
+}
+
+func TestApplyFilters(t *testing.T) {
 	tests := []struct {
-		name     string
-		branches []string
-		want     []string
+		name, line string
+		want       []string
 	}{
-		{"merge commit pulls in both parents' history", []string{"main"}, []string{"m4", "f3", "m2", "m1"}},
-		{"side branch reaches only its own ancestors", []string{"hotfix"}, []string{"h6", "m1"}},
-		{"several branches are a union in history order", []string{"feature", "hotfix"}, []string{"f5", "h6", "f3", "m1"}},
+		{"merge commit pulls in both parents' history", "branch:main", []string{"m4", "f3", "m2", "m1"}},
+		{"side branch reaches only its own ancestors", "branch:hotfix", []string{"h6", "m1"}},
+		{"same qualifier twice is a union in history order", "branch:feature branch:hotfix", []string{"f5", "h6", "f3", "m1"}},
+		{"branch matches word parts ignoring case", "#HOT", []string{"h6", "m1"}},
+		{"tag shows the tagged commit and its ancestors", "tag:v1.0", []string{"f3", "m1"}},
+		{"author matches email case-insensitively", "author:alice@example", []string{"m4", "m2", "m1"}},
+		{"author matches a part of the name", "@ali", []string{"m4", "m2", "m1"}},
+		{"date includes the start day and ends after the last day", "date:2026-01-03..2026-01-04", []string{"h6", "f3"}},
+		{"relative date reaches back from now", "date:3d", []string{"f5", "m4", "h6"}},
+		{"different qualifiers intersect", "branch:main author:bob", []string{"f3"}},
+		{"no match leaves no commits", "branch:nope", nil},
+		{"free text does not filter", "branch:hotfix flaky", []string{"h6", "m1"}},
+		{"-author hides an author and keeps everyone else", "-@bob", []string{"m4", "m2", "m1"}},
+		{"-author narrows a wide word part", "@e -@bob", []string{"m4", "m2", "m1"}},
+		{"-branch is git log main ^hotfix: main minus what hotfix has", "#main -#hotfix", []string{"m4", "f3", "m2"}},
+		{"-tag hides the tagged commit and its ancestors", "-<v1.0", []string{"f5", "m4", "h6", "m2"}},
+		{"-date hides a range", "-~2026-01-02..2026-01-05", []string{"f5", "m1"}},
+		{"two -values each hide", "-@bob -~2026-01-05", []string{"m2", "m1"}},
+		{"-value that matches nothing hides nothing", "-#nope", allHashes},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := New(testRepo())
-			for _, b := range []string{"main", "feature", "hotfix"} {
-				m.BranchFilter().SetSelected(b, false)
+			want := tc.want
+			if want == nil {
+				want = []string{}
 			}
-			for _, b := range tc.branches {
-				m.BranchFilter().SetSelected(b, true)
-			}
-			assertResult(t, m.ApplyFilters(), tc.want, true)
+			assertResult(t, apply(t, tc.line), want, true)
 		})
-	}
-}
-
-func TestApplyFilters_NoBranchCheckedMeansNoFilter(t *testing.T) {
-	m := New(testRepo())
-	m.SetBranchFilter("main")
-	m.BranchFilter().SetSelected("main", false)
-	assertResult(t, m.ApplyFilters(), allHashes, false)
-	if m.BranchFilterActive() {
-		t.Error("branch filter active with nothing checked")
-	}
-}
-
-func TestApplyFilters_TagShowsTaggedCommitAndAncestors(t *testing.T) {
-	m := New(testRepo())
-	m.SetTagFilter("v1.0")
-	assertResult(t, m.ApplyFilters(), []string{"f3", "m1"}, true)
-}
-
-func TestApplyFilters_AuthorMatchesEmailCaseInsensitively(t *testing.T) {
-	m := New(testRepo())
-	m.SetAuthorFilter("alice")
-	// m2 has "Alice@Example.com" and still matches.
-	assertResult(t, m.ApplyFilters(), []string{"m4", "m2", "m1"}, true)
-}
-
-func TestApplyFilters_TimeRangeIncludesStartExcludesEnd(t *testing.T) {
-	m := New(testRepo())
-	start := time.Date(2026, 1, 3, 12, 0, 0, 0, time.UTC) // f3's date exactly
-	end := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)   // m4's date exactly
-	m.SetTimeFilter(start, end, true)
-	assertResult(t, m.ApplyFilters(), []string{"h6", "f3"}, true)
-}
-
-func TestApplyFilters_FiltersCombineAsIntersection(t *testing.T) {
-	m := New(testRepo())
-	m.SetBranchFilter("main")
-	m.SetAuthorFilter("bob")
-	assertResult(t, m.ApplyFilters(), []string{"f3"}, true)
-}
-
-func TestSetFilterByName_NoMatchKeepsEverything(t *testing.T) {
-	m := New(testRepo())
-	m.SetBranchFilter("nope")
-	m.SetAuthorFilter("nope")
-	m.SetTagFilter("nope")
-	assertResult(t, m.ApplyFilters(), allHashes, false)
-}
-
-func TestSetBranchFilter_MatchesPartialNameCaseInsensitively(t *testing.T) {
-	m := New(testRepo())
-	m.SetBranchFilter("HOT")
-	assertResult(t, m.ApplyFilters(), []string{"h6", "m1"}, true)
-}
-
-func TestFilterActive_FollowsSelection(t *testing.T) {
-	m := New(testRepo())
-	if m.BranchFilterActive() || m.AuthorFilterActive() || m.TagFilterActive() {
-		t.Fatal("a filter is active on a fresh manager")
-	}
-	m.SetBranchFilter("main")
-	m.SetAuthorFilter("bob")
-	m.SetTagFilter("v1.0")
-	if !m.BranchFilterActive() || !m.AuthorFilterActive() || !m.TagFilterActive() {
-		t.Fatal("a filter with a narrowed selection reports inactive")
 	}
 }
 
 func TestReset_ClearsEveryFilter(t *testing.T) {
 	m := New(testRepo())
-	m.SetBranchFilter("main")
-	m.SetAuthorFilter("bob")
-	m.SetTagFilter("v1.0")
-	m.SetTimeFilter(time.Time{}, time.Now(), true)
+	q, _ := query.Parse("branch:main author:bob tag:v1.0 date:2026", time.Now())
+	m.SetQuery(q)
 
 	m.Reset()
 
 	assertResult(t, m.ApplyFilters(), allHashes, false)
-	if m.BranchFilterActive() || m.AuthorFilterActive() || m.TagFilterActive() || m.TimeFilterActive() {
-		t.Error("an active flag survived Reset")
+	if m.Query().IsFiltered() {
+		t.Error("a filter survived Reset")
 	}
 }

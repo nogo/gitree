@@ -301,3 +301,14 @@ var (
 	RadioOffStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("241"))
 )
+
+// AuthorEntry is one author with every email they committed with.
+type AuthorEntry struct {
+	Name   string
+	Emails []string // all emails used by this author (lowercase)
+	Count  int
+}
+
+func normalizeName(name string) string {
+	return strings.ToLower(strings.TrimSpace(name))
+}

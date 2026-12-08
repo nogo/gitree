@@ -1,6 +1,7 @@
 package search
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nogo/gitree/internal/domain"
@@ -51,6 +52,18 @@ func TestSearchCommits(t *testing.T) {
 			expectedFirst: 0,
 		},
 		{
+			name:          "every term must match",
+			query:         "fix parser",
+			expectedCount: 1,
+			expectedFirst: 0,
+		},
+		{
+			name:          "a term that misses fails the commit",
+			query:         "fix feature",
+			expectedCount: 0,
+			expectedFirst: -1,
+		},
+		{
 			name:          "match multiple commits",
 			query:         "e", // present in all messages
 			expectedCount: 3,
@@ -72,7 +85,7 @@ func TestSearchCommits(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			matches := searchCommits(commits, tc.query)
+			matches := searchCommits(commits, strings.Fields(strings.ToLower(tc.query)))
 
 			if len(matches) != tc.expectedCount {
 				t.Errorf("searchCommits() returned %d matches, want %d", len(matches), tc.expectedCount)
@@ -84,30 +97,5 @@ func TestSearchCommits(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestContainsIgnoreCase(t *testing.T) {
-	// Note: containsIgnoreCase expects substr to already be lowercase
-	// (caller is responsible for lowercasing the search query)
-	tests := []struct {
-		s, substr string
-		expected  bool
-	}{
-		{"Hello World", "hello", true},
-		{"Hello World", "world", true},
-		{"Hello World", "foo", false},
-		{"", "", true},
-		{"abc", "", true},
-		{"", "abc", false},
-		{"UPPERCASE", "uppercase", true},
-		{"MixedCase", "mixedcase", true},
-	}
-
-	for _, tc := range tests {
-		got := containsIgnoreCase(tc.s, tc.substr)
-		if got != tc.expected {
-			t.Errorf("containsIgnoreCase(%q, %q) = %v, want %v", tc.s, tc.substr, got, tc.expected)
-		}
 	}
 }

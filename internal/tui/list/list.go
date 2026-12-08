@@ -176,7 +176,13 @@ func (m Model) View() string {
 // renderVisibleRows renders only the rows visible in the viewport
 func (m Model) renderVisibleRows() string {
 	if len(m.commits) == 0 {
-		return ""
+		// Keep the viewport's height, so the layout below doesn't jump.
+		rows := make([]string, max(m.height, 1))
+		rows[0] = text.Fit("  No commits match the query. / edits it, c clears it.", m.width)
+		for i := 1; i < len(rows); i++ {
+			rows[i] = strings.Repeat(" ", m.width)
+		}
+		return strings.Join(rows, "\n")
 	}
 
 	// Calculate how many commit rows we can show

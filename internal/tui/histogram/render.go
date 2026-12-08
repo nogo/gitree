@@ -82,11 +82,17 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width int) string {
 		pos++
 	}
 
-	// Line 3: Track line with selection brackets and, when focused, the
-	// cursor as ▲ under its bar
+	// Line 3: Track line with selection brackets, * under bars that hold
+	// search matches and, when focused, the cursor as ▲ under its bar
 	cursorPos := -1
 	if focused && cursor >= 0 && cursor < len(bins) {
 		cursorPos = binPositions[cursor]
+	}
+	marked := make(map[int]bool)
+	for i, bin := range bins {
+		if bin.Matches > 0 {
+			marked[binPositions[i]] = true
+		}
 	}
 	var trackLine strings.Builder
 	trackLine.WriteString("  ")
@@ -98,6 +104,9 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width int) string {
 			trackLine.WriteString(SelectedBarStyle.Render("["))
 		case selEnd >= 0 && i == selEnd:
 			trackLine.WriteString(SelectedBarStyle.Render("]"))
+		case marked[i]:
+			// Search matches, marked like matching rows in the list.
+			trackLine.WriteString(MatchStyle.Render("*"))
 		case selStart >= 0 && i > selStart && i < selEnd:
 			trackLine.WriteString(SelectedBarStyle.Render("━"))
 		default:

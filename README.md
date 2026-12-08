@@ -43,7 +43,7 @@ gitree                                                                          
   Sep 01 '26 Sep 15 '26               Oct 06 '26               Oct 27 '26           Nov 17 '26
   ⣤       ⣀       ⣿       ⣤        ⣤       ⣶       ⣀                ⣀               ⣀        ⣀
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-● 18/18 commits        [i]nsights [h]elp [/]search [a]uthor [b]ranch [t]ag [r]ange [c]lear [q]
+● 18/18 commits  [/]query [tab]timeline [i]nsights [a]uthor [b]ranch [t]ag [c]lear [?]help [q]
 ```
 
 Top to bottom: the commit graph with branch heads and `<tags>`, the date histogram of commit density, and the status bar (`●` means gitree is watching the repository for changes).
@@ -70,16 +70,33 @@ Each lane is a branch; `┐` and `┘` show where branches fork and merge. The g
 
 ### When — the timeline
 
-The histogram shows when work happened. `Tab` focuses it, `[` and `]` set the start and end of a range, and the graph narrows to that window as you set it. `Enter` zooms the histogram to the range, `+` / `-` zoom, `H` / `L` pan.
+The histogram shows when work happened. `Tab` focuses it, `[` and `]` set the start and end of a range, and the graph narrows to that window as you set it. The range goes into the query as `date:…`, and the footer shows its exact days. `x` clears it, `+` / `-` zoom, `H` / `L` pan, `Enter` goes back to the graph.
 
-### By whom — filters and insights
+### By whom — the query line
 
-- `a` filters to one or more authors; `A` keeps everyone but dims all commits except one author's.
-- `b` and `t` filter to branches or tags *and their ancestors*, so you see what a branch actually contains.
-- `/` searches messages and hashes; `n` / `N` jump between matches.
+`/` opens one line that holds every filter and the search:
+
+```
+/ author:carol branch:payments date:2026-09 retry
+```
+
+| Qualifier | Short | Filters to |
+|---|---|---|
+| `author:carol` | `@carol` | commits whose author name or email contains it |
+| `branch:pay` | `#pay` | commits reachable from a matching branch |
+| `tag:v0.2` | `<v0.2` | commits reachable from a matching tag |
+| `date:2026-09` | `~2026-09` | a year, month or day; `2026-09..2026-10`; or `6m`, `2w`, `30d`, `1y` back from now |
+
+- Values match word parts and ignore case. Different qualifiers narrow each other; the same one twice widens (`@carol @dave`).
+- A `-` in front of a qualifier hides what it matches: `-@renovate` drops a bot's commits, `@ali -@alina` keeps Alice but not Alina, `-~2026-09` hides September. Search text never takes a `-`: `-v` is searched as typed.
+- Free text doesn't hide anything: it marks matches in the graph and the timeline, lists them under the graph, and `n` / `N` jump between them.
+- The graph filters as you type, after a short pause; the footer shows the commits and matches left. `Enter` keeps the result, `Esc` goes back to the query you had.
+- Suggestions follow what you type; `Tab` takes one. `a`, `b` and `t` open the line with that qualifier started.
+- To drop one filter, delete its word (`Ctrl+W`). `c` clears everything, `Esc` closes only the search.
+- `A` keeps everyone but dims all commits except one author's.
 - `i` opens insights: top authors, most-changed files, and an activity heatmap for the commits in view.
 
-Filters combine: branch `feature/payments` + author Carol + September shows exactly Carol's September work on payments. `c` clears them all.
+**What ships next.** `#main -#release-1.30` shows the commits on `main` that the release branch doesn't have yet, the same set as `git log main ^release-1.30`. Swap the branches to see what was fixed only on the release.
 
 ## How it works
 
@@ -146,7 +163,7 @@ gitree ~/projects/myrepo       # another repository
 
 gitree -b main                 # start filtered to a branch
 gitree -a "Alice"              # ... an author
-gitree -t v1.0.0               # ... a tag (filters combine)
+gitree -t v1.0.0               # ... a tag (filters combine, as in the query line)
 
 gitree --version
 gitree --check-update          # check for a newer release
@@ -154,7 +171,7 @@ gitree --check-update          # check for a newer release
 
 ## Key bindings
 
-`h` inside gitree shows all of these.
+`?` inside gitree shows all of these. The footer always shows the keys of the current view.
 
 ### Graph
 
@@ -163,37 +180,36 @@ gitree --check-update          # check for a newer release
 | `j` / `k`, `↑` / `↓` | Move down / up |
 | `Ctrl+d` / `Ctrl+u` | Page down / up |
 | `g` / `G` | Top / bottom |
-| `Enter` | Expand commit |
-| `Esc` | Collapse, close |
-| `q` | Quit |
+| `Enter` | Open: commit, then file diff |
+| `Esc` / `q` | Close the current view; `q` in the graph quits |
 
-### Filter and search
+### Query and search
 
 | Key | Action |
 |-----|--------|
-| `b` / `a` / `t` | Filter by branch / author / tag |
-| `A` | Highlight one author, dim the rest |
-| `/` | Search messages and hashes |
+| `/` | Edit the query line |
+| `a` / `b` / `t` | Open it with `author:` / `branch:` / `tag:` started |
 | `n` / `N` | Next / previous match |
-| `c` | Clear all filters |
+| `Esc` | Close the search, keep the filters |
+| `A` | Highlight one author, dim the rest |
+| `c` | Clear everything |
 | `i` | Toggle insights |
-| `h` | Help |
+| `?` | Help |
 
-In a filter list: `Space` toggles an entry, `a` selects all, `n` selects none, `Enter` applies, `Esc` cancels. Nothing checked means no filter.
+In the query line: `Tab` takes the suggestion, `↑` / `↓` pick one (`PgUp` / `PgDn` scroll a long list), `Ctrl+W` deletes the last word, `Ctrl+U` clears the line, `Enter` applies, `Esc` cancels.
 
 ### Timeline
 
 | Key | Action |
 |-----|--------|
-| `r` | Show / hide histogram |
-| `Tab` | Focus histogram |
+| `r` | Show / hide the timeline |
+| `Tab` | Focus the timeline |
 | `h` / `l` | Move cursor |
 | `[` / `]` | Set range start / end |
-| `Space` | Start or extend a selection at the cursor |
+| `x` | Clear the range |
 | `+` / `-` | Zoom in / out |
 | `H` / `L` | Pan left / right |
-| `Enter` | Zoom to the range |
-| `Esc` | Clear range, back to graph |
+| `Enter`, `Tab`, `Esc` | Back to the graph, range kept |
 
 ### Expanded commit and diff
 

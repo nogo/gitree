@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/nogo/gitree/internal/domain"
+import (
+	"github.com/nogo/gitree/internal/domain"
+	"github.com/nogo/gitree/internal/tui/filtering"
+	"github.com/nogo/gitree/internal/tui/query"
+)
 
 // RepoChangedMsg signals the repository has changed
 type RepoChangedMsg struct{}
@@ -28,9 +32,21 @@ type ExpandedFilesLoadedMsg struct {
 
 // InsightsLoadedMsg carries computed insights data
 type InsightsLoadedMsg struct {
+	Seq         int // which load this is; only the newest is shown
 	Commits     []*domain.Commit
 	FileChanges map[string][]domain.FileChange
 }
 
 // SpinnerTickMsg triggers spinner animation update
 type SpinnerTickMsg struct{}
+
+// liveTickMsg fires after a pause in typing in the query line.
+type liveTickMsg struct{ seq int }
+
+// liveResultMsg carries a query applied in the background while typing.
+type liveResultMsg struct {
+	seq     int
+	q       query.Query
+	result  filtering.Result
+	matches []int
+}

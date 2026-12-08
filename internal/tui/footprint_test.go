@@ -43,7 +43,7 @@ func TestFootprint(t *testing.T) {
 	reportHeap("loaded")
 
 	start = time.Now()
-	m = send(m, m.loadInsights()())
+	m = send(m, m.loadInsights(m.insightsSeq)())
 	fmt.Printf("time.insights %.2fs\n", time.Since(start).Seconds())
 	m.showInsights = true
 	_ = m.View()

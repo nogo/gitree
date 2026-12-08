@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -11,12 +12,16 @@ import (
 	"github.com/nogo/gitree/internal/tui/histogram"
 	"github.com/nogo/gitree/internal/tui/insights"
 	"github.com/nogo/gitree/internal/tui/list"
+	"github.com/nogo/gitree/internal/tui/query"
 	"github.com/nogo/gitree/internal/tui/search"
 	"github.com/nogo/gitree/internal/watcher"
 )
 
 // Spinner frames for loading animation
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// liveDelay is the pause in typing after which the query line filters.
+const liveDelay = 150 * time.Millisecond
 
 // spinnerTick returns a command that sends a tick after a delay
 func spinnerTick() tea.Cmd {
@@ -32,10 +37,7 @@ type overlay int
 const (
 	noOverlay overlay = iota
 	helpOverlay
-	branchOverlay
-	authorOverlay
 	highlightOverlay
-	tagOverlay
 )
 
 type Model struct {
@@ -46,6 +48,7 @@ type Model struct {
 	diffView        diff.DiffView
 	filters         *filtering.Manager
 	search          search.Search
+	bar             query.Bar
 	histogram       histogram.Histogram
 	insights        insights.InsightsView
 	watcher         *watcher.Watcher
@@ -54,15 +57,26 @@ type Model struct {
 	overlay         overlay
 	showInsights    bool
 	insightsLoading bool
-	spinnerFrame    int
-	width           int
-	height          int
-	ready           bool
-	err             error
+	insightsSeq     int // the insights load whose result is wanted
+	spinning        bool
+	// Live filtering while the query line is open: each change bumps
+	// liveSeq, and a tick or result carrying an older seq is dropped.
+	liveSeq      int
+	filtering    bool        // a live apply runs in the background
+	liveChanged  bool        // a live result was shown since the line opened
+	beforeBar    query.Query // the query when the line opened; Esc restores it
+	spinnerFrame int
+	width        int
+	height       int
+	ready        bool
+	err          error
 }
 
 func NewModel(repo *domain.Repository, repoPath string, w *watcher.Watcher, reader domain.GitReader) Model {
+	bar := query.NewBar()
+	bar.SetSource(query.NewSource(repo))
 	return Model{
+		bar:       bar,
 		repo:      repo,
 		repoPath:  repoPath,
 		reader:    reader,
@@ -145,52 +159,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// A modal state takes all user input. Other messages (repo changes,
 	// loads, resizes) fall through: dropping RepoChangedMsg would stop the
 	// watcher for the rest of the session.
-	modal := m.overlay != noOverlay || m.search.IsInputMode() || m.histogram.IsFocused()
+	modal := m.overlay != noOverlay || m.bar.IsOpen() || m.histogram.IsFocused()
 	if _, isMouse := msg.(tea.MouseMsg); isMouse && modal {
 		return m, nil
 	}
 
-	if m.overlay != noOverlay {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
+	if keyMsg, ok := msg.(tea.KeyMsg); ok {
+		switch {
+		case keyMsg.String() == "ctrl+c":
+			return m, tea.Quit
+		case m.overlay != noOverlay:
 			return m.updateOverlay(keyMsg)
-		}
-	}
-
-	// Handle search input mode
-	if m.search.IsInputMode() {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			var cmd tea.Cmd
-			var done, cancelled bool
-			m.search, cmd, done, cancelled = m.search.Update(keyMsg)
-			if done {
-				m.executeSearch()
-			}
-			if cancelled {
-				// Input cancelled, search state preserved
-			}
-			return m, cmd
-		}
-	}
-
-	// Handle histogram focus mode
-	if m.histogram.IsFocused() {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			switch keyMsg.String() {
-			case "tab":
-				// Switch focus back to list
-				m.histogram.SetFocused(false)
-				return m, nil
-			case "q", "ctrl+c":
-				return m, tea.Quit
-			default:
-				var selectionChanged bool
-				m.histogram, _, selectionChanged = m.histogram.Update(keyMsg)
-				if selectionChanged {
-					cmd := m.applyTimeFilter()
-					return m, cmd
-				}
-				return m, nil
-			}
+		case m.bar.IsOpen():
+			return m.updateBar(keyMsg)
+		case m.histogram.IsFocused():
+			return m.updateHistogram(keyMsg)
 		}
 	}
 
@@ -205,28 +188,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case RepoLoadedMsg:
 		if msg.Err == nil {
 			m.repo = msg.Repo
+			// A live result still running is for the old history: drop it.
+			m.liveSeq++
+			m.filtering = false
 			m.filters.UpdateRepo(msg.Repo)
-			// Recalculate histogram
+			m.bar.SetSource(query.NewSource(msg.Repo))
 			m.histogram.Recalculate(msg.Repo.Commits, m.width)
-			// Reapply filters if any active
-			var cmd tea.Cmd
-			if m.filters.BranchFilterActive() || m.filters.AuthorFilterActive() || m.filters.TagFilterActive() || m.filters.TimeFilterActive() {
-				cmd = m.applyAllFilters()
-			} else {
-				m.list.SetRepo(msg.Repo)
-				// Still need to reload insights if visible
-				if m.showInsights {
-					m.insightsLoading = true
-					cmd = tea.Batch(m.loadInsights(), spinnerTick())
-				}
-			}
+			m.syncHistogramRange()
+			cmd := m.applyAllFilters()
 			// Reapply highlight if active
 			if m.filters.AuthorHighlightActive() {
 				m.applyHighlight()
-			}
-			// Re-execute search if active
-			if m.search.IsActive() {
-				m.executeSearch()
 			}
 			return m, cmd
 		}
@@ -249,17 +221,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case InsightsLoadedMsg:
+		if msg.Seq != m.insightsSeq {
+			return m, nil // a newer load is on its way
+		}
 		m.insightsLoading = false
 		m.insights.SetSize(m.width, m.insightsContentHeight())
 		m.insights.Recalculate(msg.Commits, msg.FileChanges)
 		return m, nil
 
 	case SpinnerTickMsg:
-		if m.insightsLoading {
+		if m.insightsLoading || m.filtering {
 			m.spinnerFrame = (m.spinnerFrame + 1) % len(spinnerFrames)
 			return m, spinnerTick()
 		}
+		m.spinning = false
 		return m, nil
+
+	case liveTickMsg:
+		return m.startLiveFilter(msg.seq)
+
+	case liveResultMsg:
+		if msg.seq != m.liveSeq {
+			return m, nil // the line changed since; a newer result follows
+		}
+		m.filtering = false
+		m.liveChanged = true
+		m.filters.SetQuery(msg.q)
+		m.search.SetTerms(msg.q.Text)
+		m.syncHistogramRange()
+		return m, m.install(msg.result, msg.matches)
 
 	case tea.KeyMsg:
 		// Handle diff view keys
@@ -309,8 +299,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// Navigate within file list
 				m.list.FileCursorUp()
 				return m, nil
-			case "q", "ctrl+c":
-				return m, tea.Quit
+			case "q":
+				// q closes the current view; it quits only from the graph.
+				m.list.Collapse()
+				return m, nil
 			}
 			// Block all other keys (including commit navigation) when expanded
 			return m, nil
@@ -328,14 +320,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 
-		case "b":
-			m.filters.BranchFilter().Open(m.width, m.height)
-			m.overlay = branchOverlay
+		case "a":
+			m.openBar("author:")
 			return m, nil
 
-		case "a":
-			m.filters.AuthorFilter().Open(m.width, m.height)
-			m.overlay = authorOverlay
+		case "b":
+			m.openBar("branch:")
+			return m, nil
+
+		case "t":
+			m.openBar("tag:")
 			return m, nil
 
 		case "A":
@@ -343,22 +337,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.overlay = highlightOverlay
 			return m, nil
 
-		case "t":
-			m.filters.TagFilter().Open(m.width, m.height)
-			m.overlay = tagOverlay
-			return m, nil
-
-		case "h":
+		case "?":
 			m.overlay = helpOverlay
 			return m, nil
 
 		case "/":
-			m.search.Activate()
+			m.openBar("")
 			return m, nil
 
 		case "n":
 			// Next search match
-			if m.search.IsActive() && m.search.MatchCount() > 0 {
+			if m.search.MatchCount() > 0 {
 				m.search.NextMatch()
 				m.jumpToCurrentMatch()
 			}
@@ -366,14 +355,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "N":
 			// Previous search match
-			if m.search.IsActive() && m.search.MatchCount() > 0 {
+			if m.search.MatchCount() > 0 {
 				m.search.PrevMatch()
 				m.jumpToCurrentMatch()
 			}
 			return m, nil
 
 		case "r":
-			// Toggle range/histogram visibility
+			// Show or hide the timeline
 			m.histogram.Toggle()
 			m.recalculateListHeight()
 			m.insights.SetSize(m.width, m.insightsContentHeight())
@@ -383,8 +372,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Toggle insights view
 			m.showInsights = !m.showInsights
 			if m.showInsights {
-				m.insightsLoading = true
-				return m, tea.Batch(m.loadInsights(), spinnerTick())
+				return m, m.reloadInsights()
 			}
 			return m, nil
 
@@ -398,22 +386,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "c":
 			// Clear all filters, highlight, and search
 			m.filters.Reset()
-			m.histogram.Reset()
-			m.search.Clear()
 			m.list.SetHighlightedEmails(nil)
-			m.list.SetMatchIndices(nil)
-			m.list.SetRepo(m.repo)
-			// Recalculate histogram with all commits
-			m.histogram.Recalculate(m.repo.Commits, m.width)
-			// Reload insights if visible
-			if m.showInsights {
-				m.insightsLoading = true
-				return m, tea.Batch(m.loadInsights(), spinnerTick())
-			}
-			return m, nil
+			return m, m.applyQuery(query.Query{})
 
 		case "esc":
-			// No action when not in detail/filter view
+			// Esc closes the search; the filters stay.
+			if m.search.IsActive() {
+				q := m.currentQuery()
+				q.Text = nil
+				return m, m.applyQuery(q)
+			}
 			return m, nil
 		}
 
@@ -423,12 +405,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ready = true
 		// Recalculate histogram with new width
 		m.histogram.Recalculate(m.repo.Commits, msg.Width)
+		m.syncHistogramRange()
 		m.recalculateListHeight()
 		m.diffView.SetSize(msg.Width, msg.Height)
-		m.filters.BranchFilter().SetSize(msg.Width, msg.Height)
-		m.filters.AuthorFilter().SetSize(msg.Width, msg.Height)
 		m.filters.AuthorHighlight().SetSize(msg.Width, msg.Height)
-		m.filters.TagFilter().SetSize(msg.Width, msg.Height)
 		m.insights.SetSize(msg.Width, m.insightsContentHeight())
 	}
 
@@ -438,45 +418,145 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// updateOverlay routes a key to the open overlay. On Enter a filter overlay
-// applies its selection and the highlight overlay its author; Esc closes
-// without applying.
+// updateOverlay routes a key to the open overlay. On Enter the highlight
+// overlay applies its author; Esc closes without applying.
 func (m Model) updateOverlay(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var done, cancelled bool
 	switch m.overlay {
 	case helpOverlay:
 		switch k.String() {
-		case "esc", "h", "q", "enter", " ":
+		case "esc", "?", "q", "enter":
 			done = true
 		}
-	case branchOverlay:
-		bf := m.filters.BranchFilter()
-		*bf, _, done, cancelled = bf.Update(k)
-	case authorOverlay:
-		af := m.filters.AuthorFilter()
-		*af, _, done, cancelled = af.Update(k)
 	case highlightOverlay:
 		ah := m.filters.AuthorHighlight()
 		*ah, _, done, cancelled = ah.Update(k)
-	case tagOverlay:
-		tf := m.filters.TagFilter()
-		*tf, _, done, cancelled = tf.Update(k)
 	}
 	if !done && !cancelled {
 		return m, nil
 	}
 	closed := m.overlay
 	m.overlay = noOverlay
-	if cancelled {
-		return m, nil
-	}
-	switch closed {
-	case branchOverlay, authorOverlay, tagOverlay:
-		return m, m.applyAllFilters()
-	case highlightOverlay:
+	if !cancelled && closed == highlightOverlay {
 		m.applyHighlight()
 	}
 	return m, nil
+}
+
+// openBar opens the query line with the active query and extra appended.
+func (m *Model) openBar(extra string) {
+	m.beforeBar = m.currentQuery()
+	m.liveChanged = false
+	m.bar.Open(m.beforeBar.String(), extra)
+}
+
+// updateBar routes a key to the open query line. A change filters live after
+// liveDelay without typing; Enter applies the line at once; Esc restores the
+// query from before the line opened.
+func (m Model) updateBar(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	bar, ev, cmd := m.bar.Update(k)
+	m.bar = bar
+	switch {
+	case ev.Applied != nil:
+		m.liveSeq++
+		m.filtering = false
+		return m, tea.Batch(cmd, m.applyQuery(*ev.Applied))
+	case ev.Cancelled:
+		m.liveSeq++
+		m.filtering = false
+		if m.liveChanged {
+			return m, m.applyQuery(m.beforeBar)
+		}
+	case ev.Changed:
+		m.liveSeq++
+		seq := m.liveSeq
+		return m, tea.Batch(cmd, tea.Tick(liveDelay, func(time.Time) tea.Msg { return liveTickMsg{seq} }))
+	}
+	return m, cmd
+}
+
+// startLiveFilter applies the query line in a background command, if the
+// line is still open, unchanged since seq, and readable.
+func (m Model) startLiveFilter(seq int) (tea.Model, tea.Cmd) {
+	if seq != m.liveSeq || !m.bar.IsOpen() {
+		return m, nil
+	}
+	q, ok := m.bar.Query()
+	if !ok {
+		return m, nil // e.g. a half-typed date; the last result stays
+	}
+	m.filtering = true
+	snap := m.filters.Snapshot()
+	apply := func() tea.Msg {
+		result := snap.Apply(q)
+		return liveResultMsg{seq: seq, q: q, result: result, matches: search.Find(result.Commits, q.Text)}
+	}
+	return m, tea.Batch(apply, m.spin())
+}
+
+// spin starts the spinner unless it already turns.
+func (m *Model) spin() tea.Cmd {
+	if m.spinning {
+		return nil
+	}
+	m.spinning = true
+	return spinnerTick()
+}
+
+// updateHistogram handles keys while the timeline has focus. Enter, Tab,
+// Esc and q go back to the graph and keep the range; x clears it.
+func (m Model) updateHistogram(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "tab", "enter", "esc", "q":
+		m.histogram.SetFocused(false)
+		return m, nil
+	}
+	var changed bool
+	m.histogram, _, changed = m.histogram.Update(k)
+	if changed {
+		return m, m.applyHistogramRange()
+	}
+	return m, nil
+}
+
+// currentQuery is the whole query line: the filters plus the search text.
+func (m Model) currentQuery() query.Query {
+	q := m.filters.Query()
+	q.Text = m.search.Terms()
+	return q
+}
+
+// applyQuery makes q the active query: its qualifiers filter, its free text
+// searches, and its date shows as the timeline's range.
+func (m *Model) applyQuery(q query.Query) tea.Cmd {
+	m.filters.SetQuery(q)
+	m.search.SetTerms(q.Text)
+	m.syncHistogramRange()
+	return m.applyAllFilters()
+}
+
+// syncHistogramRange shows the query's date as the timeline's selection.
+func (m *Model) syncHistogramRange() {
+	if d := m.filters.Query().Date; d != nil {
+		m.histogram.SelectTime(d.Start, d.End)
+	} else {
+		m.histogram.Reset()
+	}
+}
+
+// applyHistogramRange writes the range picked in the timeline into the
+// query as whole days, so the query line reads it back as typed text.
+func (m *Model) applyHistogramRange() tea.Cmd {
+	q := m.filters.Query()
+	q.Date = nil
+	if start, end, ok := m.histogram.SelectedRange(); ok {
+		raw := query.FormatDay(start) + ".." + query.FormatDay(end.Add(-time.Nanosecond))
+		if d, err := query.ParseDate(raw, time.Now()); err == nil {
+			q.Date = &d
+		}
+	}
+	m.filters.SetQuery(q)
+	return m.applyAllFilters()
 }
 
 func (m *Model) applyHighlight() {
@@ -486,9 +566,9 @@ func (m *Model) applyHighlight() {
 
 func (m *Model) recalculateListHeight() {
 	// Header(1) + separator(1) + column headers(1) + separator(1) + footer(1) = 5 lines
-	// Plus histogram height if visible
+	// Plus the search results and the histogram if visible
 	histHeight := m.histogram.Height()
-	contentHeight := max(m.height-5-histHeight, 1)
+	contentHeight := max(m.height-5-histHeight-m.resultsHeight(), 1)
 	m.list.SetSize(m.width, contentHeight)
 }
 
@@ -500,41 +580,52 @@ func (m *Model) insightsContentHeight() int {
 	return contentHeight
 }
 
-func (m *Model) applyTimeFilter() tea.Cmd {
-	start, end, hasSelection := m.histogram.SelectedRange()
-	if !hasSelection {
-		m.filters.ClearTimeFilter()
-		// Reapply other filters without time constraint
-		return m.applyAllFilters()
-	}
-
-	m.filters.SetTimeFilter(start, end, true)
-	return m.applyAllFilters()
-}
-
+// applyAllFilters applies the active query now, on the UI thread.
 func (m *Model) applyAllFilters() tea.Cmd {
 	result := m.filters.ApplyFilters()
+	// The search runs on what the filters left
+	return m.install(result, search.Find(result.Commits, m.search.Terms()))
+}
+
+// install shows a filter result and its search matches: the list, the marks
+// in the list and the timeline, the result panel, and insights if open.
+func (m *Model) install(result filtering.Result, matches []int) tea.Cmd {
 	if result.IsFiltered {
 		m.list.SetFilteredCommits(result.Commits, m.repo)
 	} else {
 		m.list.SetRepo(m.repo)
 	}
-
-	// Re-execute search if active
-	if m.search.IsActive() {
-		m.executeSearch()
+	m.search.SetMatches(matches)
+	if !m.search.IsActive() {
+		m.list.SetMatchIndices(nil)
+		m.histogram.SetMatches(nil)
+	} else {
+		m.list.SetMatchIndices(matches)
+		dates := make([]time.Time, len(matches))
+		for i, idx := range matches {
+			dates[i] = result.Commits[idx].Date
+		}
+		m.histogram.SetMatches(dates)
 	}
+	m.recalculateListHeight()
+	m.jumpToCurrentMatch()
 
-	// Reload insights if visible
 	if m.showInsights {
-		m.insightsLoading = true
-		return tea.Batch(m.loadInsights(), spinnerTick())
+		return m.reloadInsights()
 	}
 	return nil
 }
 
+// reloadInsights loads insights for the commits in view. Only the newest
+// load's result is shown, so fast live filtering can't show an older one.
+func (m *Model) reloadInsights() tea.Cmd {
+	m.insightsSeq++
+	m.insightsLoading = true
+	return tea.Batch(m.loadInsights(m.insightsSeq), m.spin())
+}
+
 // loadInsights returns a command that loads insights data asynchronously
-func (m Model) loadInsights() tea.Cmd {
+func (m Model) loadInsights(seq int) tea.Cmd {
 	// Capture values for the closure
 	commits := m.list.Commits()
 	reader := m.reader
@@ -563,6 +654,7 @@ func (m Model) loadInsights() tea.Cmd {
 		}
 
 		return InsightsLoadedMsg{
+			Seq:         seq,
 			Commits:     commitPtrs,
 			FileChanges: fileChanges,
 		}
@@ -576,14 +668,8 @@ func (m Model) View() string {
 	switch m.overlay {
 	case helpOverlay:
 		return m.renderHelp()
-	case branchOverlay:
-		return m.filters.BranchFilter().View()
-	case authorOverlay:
-		return m.filters.AuthorFilter().View()
 	case highlightOverlay:
 		return m.filters.AuthorHighlight().View()
-	case tagOverlay:
-		return m.filters.TagFilter().View()
 	}
 	if m.showInsights {
 		return m.renderInsightsLayout()
@@ -608,26 +694,6 @@ func (m Model) Watching() bool {
 	return m.watching
 }
 
-// BranchFilterActive returns whether a branch filter is currently applied
-func (m Model) BranchFilterActive() bool {
-	return m.filters.BranchFilterActive()
-}
-
-// AuthorFilterActive returns whether an author filter is currently applied
-func (m Model) AuthorFilterActive() bool {
-	return m.filters.AuthorFilterActive()
-}
-
-// FilteredBranchCount returns the number of branches in filter
-func (m Model) FilteredBranchCount() int {
-	return m.filters.SelectedBranchCount()
-}
-
-// TotalBranchCount returns the total number of branches
-func (m Model) TotalBranchCount() int {
-	return m.filters.TotalBranchCount()
-}
-
 // FilteredCommitCount returns the number of commits currently displayed
 func (m Model) FilteredCommitCount() int {
 	return m.list.CommitCount()
@@ -636,31 +702,6 @@ func (m Model) FilteredCommitCount() int {
 // TotalCommitCount returns the total number of commits in the repo
 func (m Model) TotalCommitCount() int {
 	return len(m.repo.Commits)
-}
-
-// FilteredAuthorCount returns the number of authors in filter
-func (m Model) FilteredAuthorCount() int {
-	return m.filters.SelectedAuthorCount()
-}
-
-// TotalAuthorCount returns the total number of authors
-func (m Model) TotalAuthorCount() int {
-	return m.filters.TotalAuthorCount()
-}
-
-// TagFilterActive returns whether a tag filter is currently applied
-func (m Model) TagFilterActive() bool {
-	return m.filters.TagFilterActive()
-}
-
-// FilteredTagCount returns the number of tags in filter
-func (m Model) FilteredTagCount() int {
-	return m.filters.SelectedTagCount()
-}
-
-// TotalTagCount returns the total number of tags
-func (m Model) TotalTagCount() int {
-	return m.filters.TotalTagCount()
 }
 
 // AuthorHighlightActive returns whether an author is currently highlighted
@@ -673,61 +714,12 @@ func (m Model) HighlightedAuthorName() string {
 	return m.filters.HighlightedAuthorName()
 }
 
-// SearchActive returns whether search is active
-func (m Model) SearchActive() bool {
-	return m.search.IsActive()
-}
-
-// SearchInputMode returns whether search input is active
-func (m Model) SearchInputMode() bool {
-	return m.search.IsInputMode()
-}
-
-// SearchQuery returns the current search query
-func (m Model) SearchQuery() string {
-	return m.search.Query()
-}
-
-// SearchMatchCount returns the number of search matches
-func (m Model) SearchMatchCount() int {
-	return m.search.MatchCount()
-}
-
-// SearchCurrentMatch returns the current match number (1-indexed)
-func (m Model) SearchCurrentMatch() int {
-	return m.search.CurrentMatch() + 1
-}
-
-// SearchInputView returns the search input view
-func (m Model) SearchInputView() string {
-	return m.search.InputView()
-}
-
-// executeSearch runs the search and updates the view
-func (m *Model) executeSearch() {
-	// Search on currently displayed commits (may be filtered)
-	commits := m.list.Commits()
-	m.search.Execute(commits)
-	m.list.SetMatchIndices(m.search.Matches())
-	m.jumpToCurrentMatch()
-}
-
 // jumpToCurrentMatch moves cursor to the current search match
 func (m *Model) jumpToCurrentMatch() {
 	idx := m.search.CurrentMatchCommitIndex()
 	if idx >= 0 {
 		m.list.SetCursor(idx)
 	}
-}
-
-// TimeFilterActive returns whether a time filter is currently applied
-func (m Model) TimeFilterActive() bool {
-	return m.filters.TimeFilterActive()
-}
-
-// TimeFilterRange returns the formatted time range
-func (m Model) TimeFilterRange() string {
-	return m.filters.TimeFilterRange()
 }
 
 // HistogramVisible returns whether histogram is visible
@@ -760,33 +752,16 @@ func (m Model) InsightsLoading() bool {
 	return m.insightsLoading
 }
 
-// ApplyInitialFilters applies filters from CLI arguments
+// ApplyInitialFilters applies filters from CLI arguments as a query line.
 func (m *Model) ApplyInitialFilters(branch, author, tag string) {
-	needsApply := false
-
-	// Apply branch filter
-	if branch != "" {
-		m.filters.SetBranchFilter(branch)
-		needsApply = true
-	}
-
-	// Apply author filter
-	if author != "" {
-		m.filters.SetAuthorFilter(author)
-		needsApply = true
-	}
-
-	// Apply tag filter
-	if tag != "" {
-		m.filters.SetTagFilter(tag)
-		needsApply = true
-	}
-
-	if needsApply {
-		result := m.filters.ApplyFilters()
-		if result.IsFiltered {
-			m.list.SetFilteredCommits(result.Commits, m.repo)
+	var parts []string
+	for _, p := range []struct{ name, value string }{{"branch", branch}, {"author", author}, {"tag", tag}} {
+		if p.value != "" {
+			parts = append(parts, p.name+`:"`+p.value+`"`)
 		}
+	}
+	if q, err := query.Parse(strings.Join(parts, " "), time.Now()); err == nil && q.IsFiltered() {
+		m.applyQuery(q)
 	}
 }
 
@@ -797,41 +772,54 @@ func (m Model) renderHelp() string {
   j/k ↑/↓     Move cursor
   Ctrl+d/u    Page down/up
   g/G         First/last commit
-  Enter       Expand commit
+  Enter       Open: commit, file diff
+  Esc, q      Close the current view
   i           Insights view
-  h           This help
-  q           Quit
+  ?           This help
+  q           Quit (from the graph)
 
-Filters
-  b/a/t       Branch/author/tag
+Query line
+  /           Edit the query
+  a/b/t       Add author/branch/tag
+  Tab ↑/↓     Take / pick suggestion
+  Ctrl+w      Delete last word
+  Ctrl+u      Clear the line
+  n/N         Next/prev match
+  Esc         Close the search
   A           Highlight author
-  c           Clear all filters
+  c           Clear everything`
 
-Search
-  /           Search
-  n/N         Next/prev match`
+	right := `Query examples
+  author:ali  @ali     Author name or email
+  branch:rel  #rel     Reachable from branch
+  tag:v1.30   <v1.30   Reachable from tag
+  date:6m     ~6m      Last 6 months (d w m y)
+  date:2023-01..2023-06
+  -@bot  -#rel         Hide what it matches
+  #main -#release      On main, not on release
+  flaky fix            Search text: jump, n/N
+  Values match word parts. The same
+  qualifier twice widens, different
+  ones narrow.
 
-	right := `Histogram
+Timeline
   r           Show/hide
-  Tab         Focus / back
+  Tab         Focus
   h/l ←/→     Move cursor
   [ / ]       Range start / end
-  Space       Start or extend range
-  Enter       Zoom to range
+  x           Clear range
   +/- H/L     Zoom, pan
-  Esc         Clear range
+  Enter, Esc  Back to the graph
 
-Expanded commit and diff
+Commit and diff
   j/k         Next file / scroll
-  Enter       Open diff
-  h/l         Prev/next file
-  Esc         Close`
+  h/l         Prev/next file`
 
 	body := lipgloss.JoinVertical(lipgloss.Left,
 		HelpTitleStyle.Render("Keyboard Shortcuts"),
 		lipgloss.JoinHorizontal(lipgloss.Top, left, "  ", right),
 		"",
-		HelpHintStyle.Render("Esc, q or h to close"),
+		HelpHintStyle.Render("Esc, q or ? to close"),
 	)
 
 	style := lipgloss.NewStyle().

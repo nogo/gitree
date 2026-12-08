@@ -1,54 +1,38 @@
+// Package search finds the commits that match the free text of the query
+// line and keeps the current match, so n/N can jump between them. It never
+// hides a commit: filtering is the query's qualifiers' job.
 package search
 
 import (
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/nogo/gitree/internal/domain"
+	"github.com/nogo/gitree/internal/tui/text"
 )
 
 type Search struct {
-	active       bool
-	inputMode    bool // true when typing in search box
-	query        string
-	matches      []int // indices into commits
-	currentMatch int   // index into matches (-1 if no matches)
-	textInput    textinput.Model
+	terms        []string // as typed; every term must match
+	matches      []int    // indices into commits
+	currentMatch int      // index into matches (-1 if no matches)
 }
 
 func New() Search {
-	ti := textinput.New()
-	ti.Placeholder = ""
-	ti.CharLimit = 100
-	ti.Width = 40
-	return Search{
-		textInput:    ti,
-		currentMatch: -1,
-	}
+	return Search{currentMatch: -1}
 }
 
-// Activate starts search input mode
-func (s *Search) Activate() {
-	s.active = true
-	s.inputMode = true
-	s.textInput.SetValue("")
-	s.textInput.Focus()
+// SetTerms replaces the search text. Execute runs it.
+func (s *Search) SetTerms(terms []string) {
+	s.terms = terms
 }
 
-// IsActive returns whether search mode is active (has results or input open)
+// IsActive reports whether there is search text.
 func (s Search) IsActive() bool {
-	return s.active
+	return len(s.terms) > 0
 }
 
-// IsInputMode returns whether user is typing in search box
-func (s Search) IsInputMode() bool {
-	return s.inputMode
-}
-
-// Query returns the current search query
+// Query returns the search text as one string.
 func (s Search) Query() string {
-	return s.query
+	return strings.Join(s.terms, " ")
 }
 
 // Matches returns indices of matching commits
@@ -74,46 +58,15 @@ func (s Search) MatchCount() int {
 	return len(s.matches)
 }
 
-// Update handles input during search input mode
-func (s Search) Update(msg tea.Msg) (Search, tea.Cmd, bool, bool) {
-	// done = execute search, cancelled = cancel input
-	if !s.inputMode {
-		return s, nil, false, false
-	}
-
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		switch msg.Type {
-		case tea.KeyEnter:
-			// Execute search
-			s.query = s.textInput.Value()
-			s.inputMode = false
-			return s, nil, true, false
-		case tea.KeyEsc:
-			// Cancel input, keep previous results if any
-			s.inputMode = false
-			if s.query == "" {
-				s.active = false
-			}
-			return s, nil, false, true
-		}
-	}
-
-	var cmd tea.Cmd
-	s.textInput, cmd = s.textInput.Update(msg)
-	return s, cmd, false, false
-}
-
 // Execute runs the search on the given commits
 func (s *Search) Execute(commits []domain.Commit) {
-	if s.query == "" {
-		s.matches = nil
-		s.currentMatch = -1
-		s.active = false
-		return
-	}
+	s.SetMatches(Find(commits, s.terms))
+}
 
-	s.matches = searchCommits(commits, s.query)
+// SetMatches installs matches found by Find, e.g. in a background command,
+// and makes the first one current.
+func (s *Search) SetMatches(matches []int) {
+	s.matches = matches
 	if len(s.matches) > 0 {
 		s.currentMatch = 0
 	} else {
@@ -142,34 +95,53 @@ func (s *Search) PrevMatch() {
 
 // Clear resets the search state
 func (s *Search) Clear() {
-	s.active = false
-	s.inputMode = false
-	s.query = ""
+	s.terms = nil
 	s.matches = nil
 	s.currentMatch = -1
-	s.textInput.SetValue("")
 }
 
-// InputView returns the text input view for rendering in footer
-func (s Search) InputView() string {
-	return s.textInput.View()
+// Find returns the indices of the commits whose message or hash contains
+// every term, ignoring case. No terms means no matches. It only reads its
+// arguments, so it may run in a background command.
+func Find(commits []domain.Commit, terms []string) []int {
+	if len(terms) == 0 {
+		return nil
+	}
+	lower := make([]string, len(terms))
+	for i, t := range terms {
+		lower[i] = strings.ToLower(t)
+	}
+	return searchCommits(commits, lower)
 }
 
-// searchCommits finds commits matching the query (case-insensitive)
-func searchCommits(commits []domain.Commit, query string) []int {
-	query = strings.ToLower(query)
+// searchCommits finds commits whose message or hash contains every term.
+// terms must be lowercase.
+func searchCommits(commits []domain.Commit, terms []string) []int {
 	var matches []int
 	for i, c := range commits {
-		if containsIgnoreCase(c.Message, query) ||
-			containsIgnoreCase(c.FullMessage, query) ||
-			containsIgnoreCase(c.Hash, query) ||
-			containsIgnoreCase(c.ShortHash, query) {
+		if matchesAll(c, terms) {
 			matches = append(matches, i)
 		}
 	}
 	return matches
 }
 
-func containsIgnoreCase(s, substr string) bool {
-	return strings.Contains(strings.ToLower(s), substr)
+func matchesAll(c domain.Commit, terms []string) bool {
+	for _, t := range terms {
+		// Message is the first line of FullMessage, so FullMessage covers
+		// it when it is set.
+		msg := c.FullMessage
+		if msg == "" {
+			msg = c.Message
+		}
+		if !text.ContainsFold(msg, t) && !strings.HasPrefix(c.Hash, t) {
+			return false
+		}
+	}
+	return true
+}
+
+// Terms returns the search text, one entry per term.
+func (s Search) Terms() []string {
+	return s.terms
 }

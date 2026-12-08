@@ -13,7 +13,7 @@ Someone opens an unfamiliar or busy repository and answers "what happened, when,
 - **Information density.** Show data, minimise chrome. The graph is only as wide as the lanes in view.
 - **Time is a first-class axis.** The date histogram and range filter set gitree apart; new views should work with them.
 - **Live by default.** The view follows the repository through fsnotify, with no manual refresh.
-- **Keyboard first.** Vim-style keys, every shortcut in the `h` overlay.
+- **Keyboard first.** Vim-style keys, every shortcut in the `?` overlay, the current view's keys in the footer. A key may mean different things in different views when the footer says so.
 
 ## Non-goals
 
@@ -29,9 +29,7 @@ Someone opens an unfamiliar or busy repository and answers "what happened, when,
 
 ## Decisions
 
-- **Inline expansion over modal.** A commit's files open between rows, so the graph stays visible.
-- **Filters combine as an intersection.** Branch and tag filters keep the selected heads and their ancestors; author and time filters narrow further.
-- **go-git, no git binary.** One static binary, no runtime dependency.
+In [decisions.md](decisions.md).
 
 ## Open question
 

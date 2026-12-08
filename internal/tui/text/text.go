@@ -2,7 +2,11 @@
 // Centralizes ANSI-aware string operations to avoid duplication.
 package text
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
 
 // Width returns the display width of a string, excluding ANSI escape codes.
 func Width(s string) int {
@@ -204,4 +208,41 @@ func FitLeft(s string, width int) string {
 		return string(runes[len(runes)-width:])
 	}
 	return strings.Repeat(" ", width-len(runes)) + s
+}
+
+// ContainsFold reports whether s contains sub, ignoring case. sub must be
+// lowercase. An ASCII sub is matched without copying s, which keeps search
+// over every commit message cheap; other subs fall back to strings.ToLower.
+func ContainsFold(s, sub string) bool {
+	for i := range len(sub) {
+		if sub[i] >= utf8.RuneSelf {
+			return strings.Contains(strings.ToLower(s), sub)
+		}
+	}
+	n := len(sub)
+	for i := 0; i+n <= len(s); i++ {
+		j := 0
+		for j < n && asciiLower(s[i+j]) == sub[j] {
+			j++
+		}
+		if j == n {
+			return true
+		}
+	}
+	return false
+}
+
+func asciiLower(b byte) byte {
+	if 'A' <= b && b <= 'Z' {
+		return b + 'a' - 'A'
+	}
+	return b
+}
+
+// Count writes n with the singular or plural word: "1 commit", "3 commits".
+func Count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
 }

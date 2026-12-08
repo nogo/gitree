@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/nogo/gitree/internal/domain"
+	"github.com/nogo/gitree/internal/tui/text"
 )
 
 // nopReader satisfies domain.GitReader for tests that never load anything.
@@ -50,17 +51,16 @@ func key(s string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyEsc}
 	case "enter":
 		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "tab":
+		return tea.KeyMsg{Type: tea.KeyTab}
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }
 
 func TestOverlay_KeyOpensItAndEscClosesIt(t *testing.T) {
 	tests := []struct{ key, title string }{
-		{"b", "Filter branches"},
-		{"a", "Filter authors"},
 		{"A", "Highlight Author"},
-		{"t", "Filter tags"},
-		{"h", "Keyboard Shortcuts"},
+		{"?", "Keyboard Shortcuts"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.key, func(t *testing.T) {
@@ -77,24 +77,105 @@ func TestOverlay_KeyOpensItAndEscClosesIt(t *testing.T) {
 }
 
 func TestOverlay_SwallowsKeysMeantForTheList(t *testing.T) {
-	m := send(newTestModel(), key("b"))
+	m := send(newTestModel(), key("A"))
 	next, cmd := m.Update(key("q"))
 	if cmd != nil {
 		t.Error("q inside an overlay returned a command (quit?)")
 	}
-	if !strings.Contains(next.(Model).View(), "Filter branches") {
+	if !strings.Contains(next.(Model).View(), "Highlight Author") {
 		t.Error("q closed the overlay")
 	}
 }
 
-func TestBranchOverlay_EnterAppliesSelection(t *testing.T) {
-	// Nothing is checked on open; j moves to "dev", space checks it → only a1.
-	m := send(newTestModel(), key("b"), key("j"), key(" "), key("enter"))
+// typeLine opens the query line, replaces its text with line and presses
+// Enter.
+func typeLine(m Model, line string) Model {
+	m = send(m, key("/"))
+	m.bar.Open("", "")
+	m = send(m, key(line), key("enter"))
+	return m
+}
+
+func TestQueryLine_FiltersAndShowsTheQueryInTheFooter(t *testing.T) {
+	m := typeLine(newTestModel(), "#dev")
 	if got := m.list.CommitCount(); got != 1 {
 		t.Errorf("commits shown = %d, want 1", got)
 	}
-	if !strings.Contains(m.View(), "branch:1/2") {
-		t.Error("footer lacks branch:1/2")
+	if !strings.Contains(m.View(), "branch:dev") {
+		t.Error("footer lacks the long form branch:dev")
+	}
+}
+
+func TestQueryLine_KeysPrefillAQualifierAndTabCompletes(t *testing.T) {
+	m := send(newTestModel(), key("a"), key("ali"), key("tab"), key("enter"))
+	if got := m.filters.Query().String(); got != "author:Alice" {
+		t.Errorf("query = %q, want author:Alice", got)
+	}
+	if got := m.list.CommitCount(); got != 1 {
+		t.Errorf("commits shown = %d, want 1", got)
+	}
+}
+
+func TestQueryLine_ReopensWithTheActiveQuery(t *testing.T) {
+	m := typeLine(newTestModel(), "@bob first")
+	m = send(m, key("/"))
+	if got := m.bar.Value(); got != "author:bob first" {
+		t.Errorf("reopened line = %q, want %q", got, "author:bob first")
+	}
+}
+
+func TestQueryLine_BadDateKeepsTheLineOpen(t *testing.T) {
+	m := typeLine(newTestModel(), "date:2026-13")
+	if !m.bar.IsOpen() || m.bar.Err() == nil {
+		t.Fatal("line closed on a date it can't read")
+	}
+	if m.filters.Query().IsFiltered() {
+		t.Error("a broken query was applied")
+	}
+}
+
+func TestQueryLine_FreeTextJumpsAndDoesNotFilter(t *testing.T) {
+	m := typeLine(newTestModel(), "first")
+	if got := m.list.CommitCount(); got != 2 {
+		t.Errorf("commits shown = %d, want both", got)
+	}
+	if c := m.list.SelectedCommit(); c == nil || c.Hash != "a1" {
+		t.Errorf("cursor on %v, want the match a1", c)
+	}
+	if !strings.Contains(text.Strip(m.View()), "─ first · 1/1") {
+		t.Error("result panel missing")
+	}
+	m = send(m, key("esc"))
+	if m.search.IsActive() {
+		t.Error("esc kept the search")
+	}
+}
+
+func TestTimeline_RangeIsWrittenIntoTheQueryAndKeptOnLeave(t *testing.T) {
+	m := send(newTestModel(), key("tab"), key("["), key("esc"))
+	if m.histogram.IsFocused() {
+		t.Fatal("esc did not leave the timeline")
+	}
+	d := m.filters.Query().Date
+	if d == nil {
+		t.Fatal("range not in the query")
+	}
+	if d.Raw != "2026-01-01..2026-01-01" {
+		t.Errorf("date = %q, want the picked day", d.Raw)
+	}
+}
+
+func TestQ_ClosesTheExpandedCommitInsteadOfQuitting(t *testing.T) {
+	m := send(newTestModel(), key("enter"))
+	if !m.list.IsExpanded() {
+		t.Fatal("enter did not expand")
+	}
+	next, cmd := m.Update(key("q"))
+	if cmd != nil {
+		t.Error("q in an expanded commit returned a command (quit?)")
+	}
+	if next.(Model).list.IsExpanded() {
+		t.Error("q did not close the expanded commit")
 	}
 }
 
@@ -113,14 +194,14 @@ func TestHighlightOverlay_EnterHighlightsAuthor(t *testing.T) {
 // watcher for the rest of the session.
 func TestModalState_RepoChangeStillReloadsAndRearmsWatcher(t *testing.T) {
 	modes := map[string][]tea.Msg{
-		"overlay":         {key("b")},
-		"search input":    {key("/")},
+		"overlay":         {key("A")},
+		"query line":      {key("/")},
 		"histogram focus": {tea.KeyMsg{Type: tea.KeyTab}},
 	}
 	for name, enter := range modes {
 		t.Run(name, func(t *testing.T) {
 			m := send(newTestModel(), enter...)
-			if m.overlay == noOverlay && !m.search.IsInputMode() && !m.histogram.IsFocused() {
+			if m.overlay == noOverlay && !m.bar.IsOpen() && !m.histogram.IsFocused() {
 				t.Fatal("setup did not enter the modal state")
 			}
 			if _, cmd := m.Update(RepoChangedMsg{}); cmd == nil {
@@ -131,16 +212,131 @@ func TestModalState_RepoChangeStillReloadsAndRearmsWatcher(t *testing.T) {
 }
 
 func TestOverlay_ResizeReachesTheModel(t *testing.T) {
-	m := send(newTestModel(), key("b"), tea.WindowSizeMsg{Width: 90, Height: 30})
+	m := send(newTestModel(), key("A"), tea.WindowSizeMsg{Width: 90, Height: 30})
 	if m.width != 90 || m.height != 30 {
 		t.Errorf("size = %dx%d, want 90x30", m.width, m.height)
 	}
 }
 
 func TestOverlay_MouseDoesNotScrollTheListBehind(t *testing.T) {
-	m := send(newTestModel(), key("b"),
+	m := send(newTestModel(), key("A"),
 		tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress, Type: tea.MouseWheelDown})
 	if c := m.list.SelectedCommit(); c == nil || c.Hash != "b2" {
 		t.Errorf("selected commit moved behind the overlay: %v", c)
+	}
+}
+
+func TestClear_EmptiesTheQueryAndTheHintShowsDuringASearch(t *testing.T) {
+	m := typeLine(newTestModel(), "#dev first")
+	if !strings.Contains(m.View(), "[c]lear all") {
+		t.Error("no [c]lear all hint while a search is active")
+	}
+	m = send(m, key("c"))
+	if q := m.currentQuery(); q.IsFiltered() || len(q.Text) > 0 {
+		t.Errorf("query after c = %q, want empty", q.String())
+	}
+	if got := m.list.CommitCount(); got != 2 {
+		t.Errorf("commits shown = %d, want all", got)
+	}
+}
+
+func TestQueryLine_CtrlUThenEnterClearsTheQuery(t *testing.T) {
+	m := typeLine(newTestModel(), "#dev first")
+	m = send(m, key("/"), tea.KeyMsg{Type: tea.KeyCtrlU}, key("enter"))
+	if q := m.currentQuery(); q.IsFiltered() || len(q.Text) > 0 {
+		t.Errorf("query after ctrl+u enter = %q, want empty", q.String())
+	}
+}
+
+// liveTick fires the pause timer of the query line and feeds the background
+// result back, as the runtime would.
+func liveTick(t *testing.T, m Model) Model {
+	t.Helper()
+	next, cmd := m.Update(liveTickMsg{seq: m.liveSeq})
+	m = next.(Model)
+	for _, msg := range runAll(cmd) {
+		if r, ok := msg.(liveResultMsg); ok {
+			m = send(m, r)
+		}
+	}
+	return m
+}
+
+// runAll runs cmd and the commands of any batch it returns, except timers.
+func runAll(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	batch, ok := msg.(tea.BatchMsg)
+	if !ok {
+		return []tea.Msg{msg}
+	}
+	var out []tea.Msg
+	for _, c := range batch {
+		out = append(out, runAll(c)...)
+	}
+	return out
+}
+
+func TestLiveFilter_FiltersWhileTheLineIsOpen(t *testing.T) {
+	m := send(newTestModel(), key("/"), key("#dev"))
+	if got := m.list.CommitCount(); got != 2 {
+		t.Fatalf("filtered before the pause: %d commits", got)
+	}
+	m = liveTick(t, m)
+	if !m.bar.IsOpen() {
+		t.Fatal("live filtering closed the line")
+	}
+	if got := m.list.CommitCount(); got != 1 {
+		t.Errorf("commits shown = %d, want 1", got)
+	}
+	if !strings.Contains(text.Strip(m.View()), "1 commit ") {
+		t.Error("query line lacks the live count")
+	}
+}
+
+func TestLiveFilter_DropsAStaleTickAndResult(t *testing.T) {
+	m := send(newTestModel(), key("/"), key("#dev"))
+	old := m.liveSeq
+	next, cmd := m.Update(liveTickMsg{seq: old})
+	m = next.(Model)
+	m = send(m, key(" "), key("@bob")) // typing goes on while it runs
+	for _, msg := range runAll(cmd) {
+		if r, ok := msg.(liveResultMsg); ok {
+			m = send(m, r)
+		}
+	}
+	if got := m.list.CommitCount(); got != 2 {
+		t.Errorf("a stale result was shown: %d commits", got)
+	}
+	if _, cmd := m.Update(liveTickMsg{seq: old}); cmd != nil {
+		t.Error("a stale tick started a filter")
+	}
+}
+
+func TestLiveFilter_EscRestoresTheQueryFromBefore(t *testing.T) {
+	m := typeLine(newTestModel(), "@alice")
+	m = send(m, key("/"), tea.KeyMsg{Type: tea.KeyCtrlU}, key("#main"))
+	m = liveTick(t, m)
+	if got := m.filters.Query().String(); got != "branch:main" {
+		t.Fatalf("live query = %q", got)
+	}
+	m = send(m, key("esc"))
+	if got := m.filters.Query().String(); got != "author:alice" {
+		t.Errorf("after esc query = %q, want author:alice", got)
+	}
+	if got := m.list.CommitCount(); got != 1 {
+		t.Errorf("after esc commits = %d, want 1", got)
+	}
+}
+
+func TestLiveFilter_UnreadableLineKeepsTheLastResult(t *testing.T) {
+	m := send(newTestModel(), key("/"), key("#dev"))
+	m = liveTick(t, m)
+	m = send(m, key(" ~2026-1"))
+	m = liveTick(t, m)
+	if got := m.list.CommitCount(); got != 1 {
+		t.Errorf("commits = %d, want the #dev result kept", got)
 	}
 }

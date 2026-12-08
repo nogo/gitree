@@ -2,24 +2,19 @@ package filtering
 
 import (
 	"strings"
-	"time"
 
 	"github.com/nogo/gitree/internal/domain"
 	"github.com/nogo/gitree/internal/tui/filter"
+	"github.com/nogo/gitree/internal/tui/query"
+	"github.com/nogo/gitree/internal/tui/text"
 )
 
-// Manager encapsulates all filtering state and logic
+// Manager holds the active query's filters and the author highlight, and
+// applies them to the repository.
 type Manager struct {
-	branchFilter    filter.BranchFilter
-	authorFilter    filter.AuthorFilter
+	query           query.Query // filters only; search text lives in search.Search
 	authorHighlight filter.AuthorHighlight
-	tagFilter       filter.TagFilter
-
-	timeFilterActive bool
-	timeFilterStart  time.Time
-	timeFilterEnd    time.Time
-
-	repo *domain.Repository
+	snap            *Snapshot
 }
 
 // Result contains the output of applying all filters
@@ -31,208 +26,47 @@ type Result struct {
 // New creates a new FilterManager for the given repository
 func New(repo *domain.Repository) *Manager {
 	return &Manager{
-		branchFilter:    filter.NewBranchFilter(repo.Branches),
-		authorFilter:    filter.NewAuthorFilter(repo.Commits),
 		authorHighlight: filter.NewAuthorHighlight(repo.Commits),
-		tagFilter:       filter.NewTagFilter(repo.Commits),
-		repo:            repo,
+		snap:            NewSnapshot(repo),
 	}
 }
 
 // UpdateRepo updates the filter manager when the repository changes
 func (m *Manager) UpdateRepo(repo *domain.Repository) {
-	m.repo = repo
-	m.branchFilter.UpdateBranches(repo.Branches)
-	m.authorFilter.UpdateAuthors(repo.Commits)
+	m.snap = NewSnapshot(repo)
 	m.authorHighlight.UpdateAuthors(repo.Commits)
-	m.tagFilter.UpdateTags(repo.Commits)
 }
 
-// ApplyFilters applies all active filters and returns the result
+// Snapshot returns the repository the filters run on. It is safe to use
+// from a background command while the manager moves on to a newer one.
+func (m *Manager) Snapshot() *Snapshot {
+	return m.snap
+}
+
+// SetQuery replaces the filters with the qualifiers of q.
+func (m *Manager) SetQuery(q query.Query) {
+	m.query = q.Filters()
+}
+
+// Query returns the active filters.
+func (m *Manager) Query() query.Query {
+	return m.query
+}
+
+// ApplyFilters applies the active filters.
 func (m *Manager) ApplyFilters() Result {
-	filtered := m.repo.Commits
-
-	// Apply branch filter
-	if m.BranchFilterActive() {
-		selectedBranches := m.branchFilter.SelectedBranches()
-		filtered = m.filterCommitsByBranch(filtered, selectedBranches)
-	}
-
-	// Apply tag filter (if any tags selected)
-	if m.TagFilterActive() {
-		selectedTags := m.tagFilter.SelectedTags()
-		filtered = m.filterCommitsByTag(filtered, selectedTags)
-	}
-
-	// Apply author filter
-	if m.AuthorFilterActive() {
-		selectedEmails := m.authorFilter.SelectedEmails()
-		filtered = m.filterCommitsByAuthor(filtered, selectedEmails)
-	}
-
-	// Apply time filter
-	if m.timeFilterActive {
-		filtered = m.filterCommitsByTime(filtered, m.timeFilterStart, m.timeFilterEnd)
-	}
-
-	return Result{
-		Commits:    filtered,
-		IsFiltered: len(filtered) != len(m.repo.Commits),
-	}
+	return m.snap.Apply(m.query)
 }
 
-// SetTimeFilter sets the time filter range
-func (m *Manager) SetTimeFilter(start, end time.Time, active bool) {
-	m.timeFilterActive = active
-	m.timeFilterStart = start
-	m.timeFilterEnd = end
-}
-
-// ClearTimeFilter clears the time filter
-func (m *Manager) ClearTimeFilter() {
-	m.timeFilterActive = false
-	m.timeFilterStart = time.Time{}
-	m.timeFilterEnd = time.Time{}
-}
-
-// Reset clears all filters
+// Reset clears all filters and the highlight.
 func (m *Manager) Reset() {
-	m.branchFilter.Reset()
-	m.authorFilter.Reset()
+	m.query = query.Query{}
 	m.authorHighlight.Reset()
-	m.tagFilter.Reset()
-	m.timeFilterActive = false
-	m.timeFilterStart = time.Time{}
-	m.timeFilterEnd = time.Time{}
-}
-
-// BranchFilter returns a pointer to the branch filter for UI updates
-func (m *Manager) BranchFilter() *filter.BranchFilter {
-	return &m.branchFilter
-}
-
-// AuthorFilter returns a pointer to the author filter for UI updates
-func (m *Manager) AuthorFilter() *filter.AuthorFilter {
-	return &m.authorFilter
 }
 
 // AuthorHighlight returns a pointer to the author highlight for UI updates
 func (m *Manager) AuthorHighlight() *filter.AuthorHighlight {
 	return &m.authorHighlight
-}
-
-// TagFilter returns a pointer to the tag filter for UI updates
-func (m *Manager) TagFilter() *filter.TagFilter {
-	return &m.tagFilter
-}
-
-// BranchFilterActive returns whether a branch filter is applied
-func (m *Manager) BranchFilterActive() bool {
-	return m.branchFilter.HasSelection()
-}
-
-// AuthorFilterActive returns whether an author filter is applied
-func (m *Manager) AuthorFilterActive() bool {
-	return m.authorFilter.HasSelection()
-}
-
-// TagFilterActive returns whether a tag filter is applied
-func (m *Manager) TagFilterActive() bool {
-	return m.tagFilter.HasSelection()
-}
-
-// TimeFilterActive returns whether a time filter is applied
-func (m *Manager) TimeFilterActive() bool {
-	return m.timeFilterActive
-}
-
-// TimeFilterRange returns the formatted time range
-func (m *Manager) TimeFilterRange() string {
-	if !m.timeFilterActive {
-		return ""
-	}
-	return m.timeFilterStart.Format("Jan 2 '06") + " - " + m.timeFilterEnd.Format("Jan 2 '06")
-}
-
-// SelectedBranchCount returns the number of selected branches
-func (m *Manager) SelectedBranchCount() int {
-	return len(m.branchFilter.SelectedBranches())
-}
-
-// TotalBranchCount returns the total number of branches
-func (m *Manager) TotalBranchCount() int {
-	return len(m.repo.Branches)
-}
-
-// SelectedAuthorCount returns the number of selected authors
-func (m *Manager) SelectedAuthorCount() int {
-	return m.authorFilter.SelectedCount()
-}
-
-// TotalAuthorCount returns the total number of authors
-func (m *Manager) TotalAuthorCount() int {
-	return m.authorFilter.TotalCount()
-}
-
-// SelectedTagCount returns the number of selected tags
-func (m *Manager) SelectedTagCount() int {
-	return m.tagFilter.SelectedCount()
-}
-
-// TotalTagCount returns the total number of tags
-func (m *Manager) TotalTagCount() int {
-	return m.tagFilter.TotalCount()
-}
-
-// SetBranchFilter selects only branches matching the given name (partial match).
-// If no match is found, the filter stays off.
-func (m *Manager) SetBranchFilter(name string) {
-	name = strings.ToLower(name)
-	bf := &m.branchFilter
-
-	// Check if any match exists
-	hasMatch := false
-	for _, b := range m.repo.Branches {
-		if strings.Contains(strings.ToLower(b.Name), name) {
-			hasMatch = true
-			break
-		}
-	}
-
-	if !hasMatch {
-		return // filter stays off
-	}
-
-	// Deselect all, then select matching
-	for _, b := range m.repo.Branches {
-		bf.SetSelected(b.Name, false)
-	}
-	for _, b := range m.repo.Branches {
-		if strings.Contains(strings.ToLower(b.Name), name) {
-			bf.SetSelected(b.Name, true)
-		}
-	}
-}
-
-// SetAuthorFilter selects only authors matching the given name (partial match).
-// If no match is found, the filter stays off.
-func (m *Manager) SetAuthorFilter(name string) {
-	af := &m.authorFilter
-	if !af.HasMatching(name) {
-		return // filter stays off
-	}
-	af.SelectNone()
-	af.SelectMatching(name)
-}
-
-// SetTagFilter selects only tags matching the given name (partial match).
-// If no match is found, no tags are selected (shows all commits).
-func (m *Manager) SetTagFilter(name string) {
-	tf := &m.tagFilter
-	if !tf.HasMatching(name) {
-		return // Keep default (no tags selected = show all)
-	}
-	tf.SelectMatching(name)
 }
 
 // HighlightedEmails returns the emails of the highlighted author
@@ -250,117 +84,30 @@ func (m *Manager) HighlightedAuthorName() string {
 	return m.authorHighlight.HighlightedName()
 }
 
-// filterCommitsByBranch filters commits to only those reachable from selected branches
-func (m *Manager) filterCommitsByBranch(commits []domain.Commit, branchNames []string) []domain.Commit {
-	if len(branchNames) == 0 {
-		return []domain.Commit{}
+func lower(values []string) []string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = strings.ToLower(v)
 	}
-
-	branchSet := make(map[string]bool)
-	for _, name := range branchNames {
-		branchSet[name] = true
-	}
-
-	var heads []string
-	for _, b := range m.repo.Branches {
-		if branchSet[b.Name] {
-			heads = append(heads, b.HeadHash)
-		}
-	}
-
-	return keepReachable(commits, m.repo.Commits, heads)
+	return out
 }
 
-// filterCommitsByAuthor filters commits by author email
-func (m *Manager) filterCommitsByAuthor(commits []domain.Commit, emails []string) []domain.Commit {
-	if len(emails) == 0 {
-		return []domain.Commit{}
-	}
-
-	// emails are already normalized to lowercase from AuthorFilter
-	emailSet := make(map[string]bool)
-	for _, e := range emails {
-		emailSet[e] = true
-	}
-
-	var result []domain.Commit
-	for _, c := range commits {
-		// Normalize commit email for comparison
-		if emailSet[strings.ToLower(c.Email)] {
-			result = append(result, c)
+// containsAny reports whether s contains one of the lowercase parts,
+// ignoring case.
+func containsAny(s string, parts []string) bool {
+	for _, p := range parts {
+		if text.ContainsFold(s, p) {
+			return true
 		}
 	}
-
-	return result
+	return false
 }
 
-// filterCommitsByTime filters commits by time range
-func (m *Manager) filterCommitsByTime(commits []domain.Commit, start, end time.Time) []domain.Commit {
-	var result []domain.Commit
-	for _, c := range commits {
-		if !c.Date.Before(start) && c.Date.Before(end) {
-			result = append(result, c)
+func anyContains(values, parts []string) bool {
+	for _, v := range values {
+		if containsAny(v, parts) {
+			return true
 		}
 	}
-	return result
-}
-
-// filterCommitsByTag filters commits to those with selected tags + their ancestors
-func (m *Manager) filterCommitsByTag(commits []domain.Commit, tagNames []string) []domain.Commit {
-	if len(tagNames) == 0 {
-		return commits // No tags selected = show all
-	}
-
-	tagSet := make(map[string]bool)
-	for _, tag := range tagNames {
-		tagSet[tag] = true
-	}
-
-	var heads []string
-	for _, c := range m.repo.Commits {
-		for _, tag := range c.Tags {
-			if tagSet[tag] {
-				heads = append(heads, c.Hash)
-				break
-			}
-		}
-	}
-
-	return keepReachable(commits, m.repo.Commits, heads)
-}
-
-// keepReachable returns the commits, in their order, that are one of heads or
-// an ancestor of one. history must hold every commit, so the parent walk
-// isn't cut short when commits is already filtered.
-func keepReachable(commits, history []domain.Commit, heads []string) []domain.Commit {
-	byHash := make(map[string]*domain.Commit, len(history))
-	for i := range history {
-		byHash[history[i].Hash] = &history[i]
-	}
-
-	reachable := make(map[string]bool)
-	queue := heads
-	for len(queue) > 0 {
-		hash := queue[0]
-		queue = queue[1:]
-		if reachable[hash] {
-			continue
-		}
-		reachable[hash] = true
-		if commit, ok := byHash[hash]; ok {
-			for _, parent := range commit.Parents {
-				if !reachable[parent] {
-					queue = append(queue, parent)
-				}
-			}
-		}
-	}
-
-	var result []domain.Commit
-	for _, c := range commits {
-		if reachable[c.Hash] {
-			result = append(result, c)
-		}
-	}
-	return result
+	return false
 }

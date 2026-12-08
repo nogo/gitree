@@ -9,6 +9,9 @@ var (
 	SelectedBarStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#F1FA8C")) // Yellow
 
+	MatchStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("205")).Bold(true)
+
 	AxisStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("241")) // Dimmed gray
 

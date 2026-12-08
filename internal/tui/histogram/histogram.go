@@ -1,6 +1,7 @@
 package histogram
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ type Bin struct {
 	Start    time.Time
 	End      time.Time
 	Count    int
+	Matches  int // search matches in this bin, shown as marks
 	Selected bool
 }
 
@@ -30,6 +32,9 @@ type Histogram struct {
 	viewStart int // first visible bin index
 	viewEnd   int // last visible bin index (exclusive)
 	zoomLevel int // 0=full, 1=50%, 2=25%, 3=12.5%
+	// matchDates are the dates of the current search matches; Recalculate
+	// counts them into the new bins.
+	matchDates []time.Time
 }
 
 // New creates a histogram from commits
@@ -100,13 +105,11 @@ func (h *Histogram) Recalculate(commits []domain.Commit, width int) {
 
 	// Count commits per bin
 	for _, c := range commits {
-		for i := range h.bins {
-			if !c.Date.Before(h.bins[i].Start) && c.Date.Before(h.bins[i].End) {
-				h.bins[i].Count++
-				break
-			}
+		if i := h.binOf(c.Date); i >= 0 {
+			h.bins[i].Count++
 		}
 	}
+	h.countMatches()
 
 	// Reset cursor if out of bounds
 	if h.cursor >= len(h.bins) {
@@ -146,6 +149,11 @@ func (h Histogram) Update(msg tea.Msg) (Histogram, tea.Cmd, bool) {
 				h.cursor++
 				h.ensureCursorVisible()
 			}
+		case "x":
+			if h.selectionStart >= 0 {
+				h.clearSelection()
+				selectionChanged = true
+			}
 		case "[":
 			// Set selection start at cursor
 			h.selectionStart = h.cursor
@@ -162,19 +170,6 @@ func (h Histogram) Update(msg tea.Msg) (Histogram, tea.Cmd, bool) {
 			}
 			h.updateSelectionState()
 			selectionChanged = true
-		case " ", "space":
-			// Toggle selection at cursor (quick select)
-			selectionChanged = h.toggleSelection()
-		case "enter":
-			// The range filters as it changes; Enter zooms the view to it.
-			h.zoomToSelection()
-		case "esc":
-			// Clear selection and return focus to list
-			if h.selectionStart >= 0 {
-				h.clearSelection()
-				selectionChanged = true
-			}
-			h.focused = false
 		case "+", "=":
 			// Zoom in (center on cursor)
 			h.zoomIn()
@@ -221,24 +216,6 @@ func (h *Histogram) zoomIn() {
 		h.viewEnd = len(h.bins)
 		h.viewStart = max(h.viewEnd-newSize, 0)
 	}
-}
-
-// zoomToSelection fits the view to the selected bins plus one bin of margin
-// on each side, at least 5 bins wide. A no-op without a selection.
-func (h *Histogram) zoomToSelection() {
-	if h.selectionStart < 0 || len(h.bins) == 0 {
-		return
-	}
-	span := h.selectionEnd - h.selectionStart + 1
-	size := min(max(span+2, 5), len(h.bins))
-	if size == len(h.bins) {
-		return
-	}
-	pad := (size - span) / 2
-	h.viewStart = min(max(h.selectionStart-pad, 0), len(h.bins)-size)
-	h.viewEnd = h.viewStart + size
-	h.zoomLevel = max(h.zoomLevel, 1) // so "-" can zoom back out
-	h.cursor = min(max(h.cursor, h.viewStart), h.viewEnd-1)
 }
 
 // zoomOut doubles the visible range
@@ -319,28 +296,6 @@ func (h *Histogram) ensureCursorVisible() {
 	}
 }
 
-// toggleSelection handles space key - start/extend/complete selection
-func (h *Histogram) toggleSelection() bool {
-	if h.selectionStart < 0 {
-		// Start new selection
-		h.selectionStart = h.cursor
-		h.selectionEnd = h.cursor
-	} else if h.selectionEnd == h.selectionStart {
-		// Extend selection to cursor
-		h.selectionEnd = h.cursor
-		// Normalize so start <= end
-		if h.selectionStart > h.selectionEnd {
-			h.selectionStart, h.selectionEnd = h.selectionEnd, h.selectionStart
-		}
-	} else {
-		// Selection complete, start new one
-		h.selectionStart = h.cursor
-		h.selectionEnd = h.cursor
-	}
-	h.updateSelectionState()
-	return true
-}
-
 func (h *Histogram) clearSelection() {
 	h.selectionStart = -1
 	h.selectionEnd = -1
@@ -367,8 +322,9 @@ func (h Histogram) View() string {
 }
 
 // Status describes the bin under the cursor and the zoom level, for the
-// footer: "Oct 12 '20 · 3 commits · zoom 25%". Empty when unfocused and
-// fully zoomed out.
+// footer: "cursor Oct 12 '20 · 3 commits · 1 match · zoom 25%". Empty when
+// unfocused and fully zoomed out. The range comes from the query, not from
+// here: bins are coarser than the dates it holds.
 func (h Histogram) Status() string {
 	if !h.visible || len(h.bins) == 0 {
 		return ""
@@ -376,11 +332,10 @@ func (h Histogram) Status() string {
 	var parts []string
 	if h.focused {
 		bin := h.bins[h.cursor]
-		commits := itoa(bin.Count) + " commits"
-		if bin.Count == 1 {
-			commits = "1 commit"
+		parts = append(parts, "cursor "+bin.Start.Format("Jan 02 '06"), plural(bin.Count, "commit"))
+		if len(h.matchDates) > 0 {
+			parts = append(parts, plural(bin.Matches, "match"))
 		}
-		parts = append(parts, bin.Start.Format("Jan 02 '06"), commits)
 	}
 	if size := h.viewEnd - h.viewStart; size < len(h.bins) {
 		parts = append(parts, "zoom "+itoa(size*100/len(h.bins))+"%")
@@ -394,6 +349,68 @@ func (h Histogram) SelectedRange() (start, end time.Time, hasSelection bool) {
 		return time.Time{}, time.Time{}, false
 	}
 	return h.bins[h.selectionStart].Start, h.bins[h.selectionEnd].End, true
+}
+
+// SelectTime highlights the bins that overlap [start, end); a zero bound is
+// open. No overlap clears the selection. It is how a typed date shows up in
+// the histogram.
+func (h *Histogram) SelectTime(start, end time.Time) {
+	h.clearSelection()
+	for i, b := range h.bins {
+		if (!end.IsZero() && !b.Start.Before(end)) || (!start.IsZero() && !b.End.After(start)) {
+			continue
+		}
+		if h.selectionStart < 0 {
+			h.selectionStart = i
+		}
+		h.selectionEnd = i
+	}
+	h.updateSelectionState()
+}
+
+// SetMatches marks the bins that hold search matches. nil clears the marks.
+func (h *Histogram) SetMatches(dates []time.Time) {
+	h.matchDates = dates
+	h.countMatches()
+}
+
+func (h *Histogram) countMatches() {
+	for i := range h.bins {
+		h.bins[i].Matches = 0
+	}
+	for _, d := range h.matchDates {
+		if i := h.binOf(d); i >= 0 {
+			h.bins[i].Matches++
+		}
+	}
+}
+
+// binOf returns the bin that holds t, or -1. Bins are sorted and adjacent,
+// so a binary search keeps a full recount at O(commits log bins).
+func (h *Histogram) binOf(t time.Time) int {
+	i, found := slices.BinarySearchFunc(h.bins, t, func(b Bin, t time.Time) int {
+		switch {
+		case t.Before(b.Start):
+			return 1
+		case !t.Before(b.End):
+			return -1
+		}
+		return 0
+	})
+	if !found {
+		return -1
+	}
+	return i
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	if word == "match" {
+		return itoa(n) + " matches"
+	}
+	return itoa(n) + " " + word + "s"
 }
 
 // SetFocused sets focus state
