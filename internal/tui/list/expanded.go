@@ -319,6 +319,14 @@ func (m Model) renderFilesColumn(files []domain.FileChange, cursor int, scrollOf
 
 	endIdx := min(scrollOffset+visibleFiles, len(files))
 
+	// The stats column is as wide as the widest visible "+N -M"; the path
+	// gets the rest: width minus cursor(2), status(1), two spaces and stats.
+	statsWidth := 0
+	for _, f := range files[scrollOffset:endIdx] {
+		statsWidth = max(statsWidth, len(text.FileStats{Additions: f.Additions, Deletions: f.Deletions}.Short()))
+	}
+	pathWidth := max(width-5-statsWidth, 10)
+
 	for i := scrollOffset; i < endIdx; i++ {
 		f := files[i]
 		selected := i == cursor
@@ -344,13 +352,12 @@ func (m Model) renderFilesColumn(files []domain.FileChange, cursor int, scrollOf
 			cursorStr = "> "
 		}
 
-		// Path (truncated)
-		pathWidth := max(width-20, 10) // space for cursor, status, stats
-		path := truncateStr(f.Path, pathWidth)
+		// Path, cut from the left so the file name stays visible
+		path := text.TruncateLeft(f.Path, pathWidth)
 
-		// Stats
+		// Stats, right-aligned in their column
 		fileStats := text.FileStats{Additions: f.Additions, Deletions: f.Deletions}
-		stats := fileStats.Render()
+		stats := strings.Repeat(" ", statsWidth-len(fileStats.Short())) + fileStats.Render()
 
 		line := fmt.Sprintf("%s%s %s %s", cursorStr, statusStr, padRight(path, pathWidth), stats)
 		if selected {
