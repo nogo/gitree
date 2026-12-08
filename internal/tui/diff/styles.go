@@ -1,6 +1,6 @@
 package diff
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 var (
 	// Container style with border

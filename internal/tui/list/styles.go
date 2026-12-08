@@ -1,6 +1,6 @@
 package list
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 var (
 	SelectedRowStyle = lipgloss.NewStyle().

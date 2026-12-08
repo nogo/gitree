@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nogo/gitree/internal/domain"
 	"github.com/nogo/gitree/internal/tui/text"
 )
@@ -48,16 +48,16 @@ func send(m Model, msgs ...tea.Msg) Model {
 	return m
 }
 
-func key(s string) tea.KeyMsg {
+func key(s string) tea.KeyPressMsg {
 	switch s {
 	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEsc}
 	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "tab":
-		return tea.KeyMsg{Type: tea.KeyTab}
+		return tea.KeyPressMsg{Code: tea.KeyTab}
 	}
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 }
 
 func TestOverlay_KeyOpensItAndEscClosesIt(t *testing.T) {
@@ -68,11 +68,11 @@ func TestOverlay_KeyOpensItAndEscClosesIt(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.key, func(t *testing.T) {
 			m := send(newTestModel(), key(tc.key))
-			if !strings.Contains(m.View(), tc.title) {
+			if !strings.Contains(m.View().Content, tc.title) {
 				t.Fatalf("after %q view lacks %q", tc.key, tc.title)
 			}
 			m = send(m, key("esc"))
-			if strings.Contains(m.View(), tc.title) {
+			if strings.Contains(m.View().Content, tc.title) {
 				t.Errorf("after esc view still shows %q", tc.title)
 			}
 		})
@@ -85,7 +85,7 @@ func TestOverlay_SwallowsKeysMeantForTheList(t *testing.T) {
 	if cmd != nil {
 		t.Error("q inside an overlay returned a command (quit?)")
 	}
-	if !strings.Contains(next.(Model).View(), "Highlight Author") {
+	if !strings.Contains(next.(Model).View().Content, "Highlight Author") {
 		t.Error("q closed the overlay")
 	}
 }
@@ -104,7 +104,7 @@ func TestQueryLine_FiltersAndShowsTheQueryInTheFooter(t *testing.T) {
 	if got := m.list.CommitCount(); got != 1 {
 		t.Errorf("commits shown = %d, want 1", got)
 	}
-	if !strings.Contains(m.View(), "branch:dev") {
+	if !strings.Contains(text.Strip(m.View().Content), "branch:dev") {
 		t.Error("footer lacks the long form branch:dev")
 	}
 }
@@ -145,7 +145,7 @@ func TestQueryLine_FreeTextJumpsAndDoesNotFilter(t *testing.T) {
 	if c := m.list.SelectedCommit(); c == nil || c.Hash != "a1" {
 		t.Errorf("cursor on %v, want the match a1", c)
 	}
-	if !strings.Contains(text.Strip(m.View()), "─ first · 1/1") {
+	if !strings.Contains(text.Strip(m.View().Content), "─ first · 1/1") {
 		t.Error("result panel missing")
 	}
 	m = send(m, key("esc"))
@@ -187,7 +187,7 @@ func TestHighlightOverlay_EnterHighlightsAuthor(t *testing.T) {
 	if !m.filters.AuthorHighlightActive() {
 		t.Fatal("no author highlighted")
 	}
-	if strings.Contains(m.View(), "Highlight Author") {
+	if strings.Contains(m.View().Content, "Highlight Author") {
 		t.Error("overlay still open after enter")
 	}
 }
@@ -199,7 +199,7 @@ func TestModalState_RepoChangeStillReloadsAndRearmsWatcher(t *testing.T) {
 	modes := map[string][]tea.Msg{
 		"overlay":         {key("A")},
 		"query line":      {key("/")},
-		"histogram focus": {tea.KeyMsg{Type: tea.KeyTab}},
+		"histogram focus": {tea.KeyPressMsg{Code: tea.KeyTab}},
 	}
 	for name, enter := range modes {
 		t.Run(name, func(t *testing.T) {
@@ -223,7 +223,7 @@ func TestOverlay_ResizeReachesTheModel(t *testing.T) {
 
 func TestOverlay_MouseDoesNotScrollTheListBehind(t *testing.T) {
 	m := send(newTestModel(), key("A"),
-		tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress, Type: tea.MouseWheelDown})
+		tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if c := m.list.SelectedCommit(); c == nil || c.Hash != "b2" {
 		t.Errorf("selected commit moved behind the overlay: %v", c)
 	}
@@ -231,7 +231,7 @@ func TestOverlay_MouseDoesNotScrollTheListBehind(t *testing.T) {
 
 func TestClear_EmptiesTheQueryAndTheHintShowsDuringASearch(t *testing.T) {
 	m := typeLine(newTestModel(), "#dev first")
-	if !strings.Contains(m.View(), "[c]lear all") {
+	if !strings.Contains(m.View().Content, "[c]lear all") {
 		t.Error("no [c]lear all hint while a search is active")
 	}
 	m = send(m, key("c"))
@@ -245,7 +245,7 @@ func TestClear_EmptiesTheQueryAndTheHintShowsDuringASearch(t *testing.T) {
 
 func TestQueryLine_CtrlUThenEnterClearsTheQuery(t *testing.T) {
 	m := typeLine(newTestModel(), "#dev first")
-	m = send(m, key("/"), tea.KeyMsg{Type: tea.KeyCtrlU}, key("enter"))
+	m = send(m, key("/"), tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, key("enter"))
 	if q := m.currentQuery(); q.IsFiltered() || len(q.Text) > 0 {
 		t.Errorf("query after ctrl+u enter = %q, want empty", q.String())
 	}
@@ -294,7 +294,7 @@ func TestLiveFilter_FiltersWhileTheLineIsOpen(t *testing.T) {
 	if got := m.list.CommitCount(); got != 1 {
 		t.Errorf("commits shown = %d, want 1", got)
 	}
-	if !strings.Contains(text.Strip(m.View()), "1 commit ") {
+	if !strings.Contains(text.Strip(m.View().Content), "1 commit ") {
 		t.Error("query line lacks the live count")
 	}
 }
@@ -320,7 +320,7 @@ func TestLiveFilter_DropsAStaleTickAndResult(t *testing.T) {
 
 func TestLiveFilter_EscRestoresTheQueryFromBefore(t *testing.T) {
 	m := typeLine(newTestModel(), "@alice")
-	m = send(m, key("/"), tea.KeyMsg{Type: tea.KeyCtrlU}, key("#main"))
+	m = send(m, key("/"), tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, key("#main"))
 	m = liveTick(t, m)
 	if got := m.filters.Query().String(); got != "branch:main" {
 		t.Fatalf("live query = %q", got)
@@ -356,7 +356,7 @@ func TestInsights_NumberKeysSwitchPages(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.key, func(t *testing.T) {
 			m = send(m, key(tc.key))
-			if view := text.Strip(m.View()); !strings.Contains(view, tc.want) {
+			if view := text.Strip(m.View().Content); !strings.Contains(view, tc.want) {
 				t.Errorf("page %s: missing %q in\n%s", tc.key, tc.want, view)
 			}
 		})
@@ -368,7 +368,7 @@ func TestInsights_RepoDataForAnOlderLoadIsDropped(t *testing.T) {
 	stale := m.loadRepoInsights()()
 	m = send(m, RepoLoadedMsg{Repo: &domain.Repository{}})
 	m = send(m, stale)
-	if view := text.Strip(m.View()); strings.Contains(view, "Age ") {
+	if view := text.Strip(m.View().Content); strings.Contains(view, "Age ") {
 		t.Errorf("an older repository's overview was shown:\n%s", view)
 	}
 }

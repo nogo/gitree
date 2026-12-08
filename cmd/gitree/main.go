@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nogo/gitree/internal/git"
 	"github.com/nogo/gitree/internal/tui"
 	"github.com/nogo/gitree/internal/version"
@@ -104,7 +104,7 @@ func main() {
 		model.ApplyInitialFilters(*filterBranch, *filterAuthor, *filterTag)
 	}
 
-	p := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	p := tea.NewProgram(model)
 
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)

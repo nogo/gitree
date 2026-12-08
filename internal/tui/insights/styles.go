@@ -1,6 +1,6 @@
 package insights
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 // Heat intensity colors (5 levels, 0-4)
 var (

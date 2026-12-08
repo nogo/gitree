@@ -3,7 +3,7 @@ package list
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nogo/gitree/internal/domain"
 	"github.com/nogo/gitree/internal/tui/graph"
 	"github.com/nogo/gitree/internal/tui/text"
@@ -115,7 +115,7 @@ func (m *Model) recalculateLayout() {
 
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		// Vertical movement
 		case "j", "down":
@@ -138,20 +138,26 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.syncViewport()
 		return m, nil
 
-	case tea.MouseMsg:
+	case tea.MouseWheelMsg:
 		// Block mouse scrolling when expanded
 		if m.expanded {
 			return m, nil
 		}
-		switch msg.Type {
+		switch msg.Button {
 		case tea.MouseWheelUp:
 			m.cursorUp(3)
 			m.syncViewport()
-			return m, nil
 		case tea.MouseWheelDown:
 			m.cursorDown(3)
 			m.syncViewport()
+		}
+		return m, nil
+
+	case tea.MouseClickMsg:
+		if m.expanded {
 			return m, nil
+		}
+		switch msg.Button {
 		case tea.MouseLeft:
 			// Click to select row (Y is relative to viewport)
 			clickedRow := m.viewOffset + msg.Y

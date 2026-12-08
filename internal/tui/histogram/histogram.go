@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nogo/gitree/internal/domain"
 )
 
@@ -137,7 +137,7 @@ func (h Histogram) Update(msg tea.Msg) (Histogram, tea.Cmd, bool) {
 	selectionChanged := false
 
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "h", "left":
 			if h.cursor > 0 {

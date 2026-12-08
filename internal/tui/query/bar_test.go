@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nogo/gitree/internal/domain"
 )
 
@@ -22,16 +22,19 @@ func newTestBar() Bar {
 func press(b Bar, keys ...any) (Bar, *Query) {
 	var applied *Query
 	for _, k := range keys {
-		msg, ok := k.(tea.KeyType)
-		var km tea.KeyMsg
-		if ok {
-			km = tea.KeyMsg{Type: msg}
+		var msgs []tea.KeyPressMsg
+		if code, ok := k.(rune); ok {
+			msgs = append(msgs, tea.KeyPressMsg{Code: code})
 		} else {
-			km = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k.(string))}
+			for _, r := range k.(string) {
+				msgs = append(msgs, tea.KeyPressMsg{Code: r, Text: string(r)})
+			}
 		}
-		var ev Event
-		b, ev, _ = b.Update(km)
-		applied = ev.Applied
+		for _, km := range msgs {
+			var ev Event
+			b, ev, _ = b.Update(km)
+			applied = ev.Applied
+		}
 	}
 	return b, applied
 }

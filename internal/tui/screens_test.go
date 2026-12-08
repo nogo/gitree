@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nogo/gitree/internal/git"
 	"github.com/nogo/gitree/internal/tui/text"
 )
@@ -35,7 +35,7 @@ func TestScreens(t *testing.T) {
 		return send(m, tea.WindowSizeMsg{Width: w, Height: h})
 	}
 	save := func(title string, m Model) {
-		lines := strings.Split(text.Strip(m.View()), "\n")
+		lines := strings.Split(text.Strip(m.View().Content), "\n")
 		for i := range lines {
 			lines[i] = strings.TrimRight(lines[i], " ")
 		}
@@ -43,7 +43,7 @@ func TestScreens(t *testing.T) {
 	}
 	typeText := func(m Model, s string) Model {
 		for _, r := range s {
-			m = send(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			m = send(m, tea.KeyPressMsg{Code: r, Text: string(r)})
 		}
 		return m
 	}

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 // Bar is the query line while it is open: a text input with suggestions
@@ -80,13 +80,13 @@ type Event struct {
 }
 
 // Update handles a key.
-func (b Bar) Update(msg tea.KeyMsg) (Bar, Event, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyEsc:
+func (b Bar) Update(msg tea.KeyPressMsg) (Bar, Event, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
 		b.open = false
 		b.input.Blur()
 		return b, Event{Cancelled: true}, nil
-	case tea.KeyEnter:
+	case "enter":
 		if b.picked >= 0 {
 			token := b.suggests[b.picked].Token
 			b.take(token)
@@ -102,29 +102,29 @@ func (b Bar) Update(msg tea.KeyMsg) (Bar, Event, tea.Cmd) {
 		b.open = false
 		b.input.Blur()
 		return b, Event{Applied: &q}, nil
-	case tea.KeyTab:
+	case "tab":
 		if len(b.suggests) > 0 {
 			b.take(b.suggests[max(b.picked, 0)].Token)
 			return b, Event{Changed: true}, nil
 		}
 		return b, Event{}, nil
-	case tea.KeyUp:
+	case "up":
 		if b.picked >= 0 {
 			b.picked-- // back to -1: nothing picked, the line as typed
 		}
 		b.scroll()
 		return b, Event{}, nil
-	case tea.KeyDown:
+	case "down":
 		if b.picked < len(b.suggests)-1 {
 			b.picked++
 		}
 		b.scroll()
 		return b, Event{}, nil
-	case tea.KeyPgDown:
+	case "pgdown":
 		b.picked = min(b.picked+VisibleSuggestions, len(b.suggests)-1)
 		b.scroll()
 		return b, Event{}, nil
-	case tea.KeyPgUp:
+	case "pgup":
 		b.picked = max(b.picked-VisibleSuggestions, 0)
 		if len(b.suggests) == 0 {
 			b.picked = -1

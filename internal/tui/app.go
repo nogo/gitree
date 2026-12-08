@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/nogo/gitree/internal/domain"
 	"github.com/nogo/gitree/internal/tui/diff"
 	"github.com/nogo/gitree/internal/tui/filtering"
@@ -167,7 +167,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if keyMsg, ok := msg.(tea.KeyMsg); ok {
+	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
 		case keyMsg.String() == "ctrl+c":
 			return m, tea.Quit
@@ -260,7 +260,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncHistogramRange()
 		return m, m.install(msg.result, msg.matches)
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		// Handle diff view keys
 		if m.showDiff {
 			switch msg.String() {
@@ -435,7 +435,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // updateOverlay routes a key to the open overlay. On Enter the highlight
 // overlay applies its author; Esc closes without applying.
-func (m Model) updateOverlay(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateOverlay(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	var done, cancelled bool
 	switch m.overlay {
 	case helpOverlay:
@@ -468,7 +468,7 @@ func (m *Model) openBar(extra string) {
 // updateBar routes a key to the open query line. A change filters live after
 // liveDelay without typing; Enter applies the line at once; Esc restores the
 // query from before the line opened.
-func (m Model) updateBar(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateBar(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	bar, ev, cmd := m.bar.Update(k)
 	m.bar = bar
 	switch {
@@ -520,7 +520,7 @@ func (m *Model) spin() tea.Cmd {
 
 // updateHistogram handles keys while the timeline has focus. Enter, Tab,
 // Esc and q go back to the graph and keep the range; x clears it.
-func (m Model) updateHistogram(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) updateHistogram(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "tab", "enter", "esc", "q":
 		m.histogram.SetFocused(false)
@@ -691,7 +691,17 @@ func (m Model) loadInsights(seq int) tea.Cmd {
 	}
 }
 
-func (m Model) View() string {
+// View is the program screen: the alt screen with cell-motion mouse reports
+// around [Model.render].
+func (m Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
+}
+
+// render draws the current screen as a styled string.
+func (m Model) render() string {
 	if !m.ready {
 		return "Loading..."
 	}

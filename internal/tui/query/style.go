@@ -3,7 +3,7 @@ package query
 import (
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // Colours of a query, the same in the query line, the footer and the result

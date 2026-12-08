@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/nogo/gitree/internal/domain"
 	"github.com/nogo/gitree/internal/tui/text"
 )
@@ -56,7 +56,7 @@ func (d *DiffView) SetDiff(diff string, isBinary bool) {
 	d.isBinary = isBinary
 
 	// Initialize viewport with rendered diff
-	d.viewport = viewport.New(d.contentWidth(), d.contentHeight())
+	d.viewport = viewport.New(viewport.WithWidth(d.contentWidth()), viewport.WithHeight(d.contentHeight()))
 	d.viewport.SetContent(renderDiff(diff))
 }
 
@@ -82,8 +82,8 @@ func (d DiffView) IsLoading() bool {
 func (d *DiffView) SetSize(w, h int) {
 	d.width = w
 	d.height = h
-	d.viewport.Width = d.contentWidth()
-	d.viewport.Height = d.contentHeight()
+	d.viewport.SetWidth(d.contentWidth())
+	d.viewport.SetHeight(d.contentHeight())
 }
 
 func (d DiffView) contentWidth() int {
@@ -146,16 +146,16 @@ func (d DiffView) Update(msg tea.Msg) (DiffView, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "j", "down":
-			d.viewport.LineDown(1)
+			d.viewport.ScrollDown(1)
 		case "k", "up":
-			d.viewport.LineUp(1)
+			d.viewport.ScrollUp(1)
 		case "ctrl+d":
-			d.viewport.HalfViewDown()
+			d.viewport.HalfPageDown()
 		case "ctrl+u":
-			d.viewport.HalfViewUp()
+			d.viewport.HalfPageUp()
 		case "g":
 			d.viewport.GotoTop()
 		case "G":

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nogo/gitree/internal/git"
 )
 
@@ -37,7 +37,7 @@ func TestFootprint(t *testing.T) {
 
 	m := NewModel(repo, path, nil, reader)
 	m = send(m, tea.WindowSizeMsg{Width: 200, Height: 50})
-	_ = m.View()
+	_ = m.View().Content
 	firstScreen := time.Since(start)
 	fmt.Printf("time.read %.2fs\ntime.first-screen %.2fs\n", readTime.Seconds(), firstScreen.Seconds())
 	reportHeap("loaded")
@@ -46,7 +46,7 @@ func TestFootprint(t *testing.T) {
 	m = send(m, m.loadInsights(m.insightsSeq)())
 	fmt.Printf("time.insights %.2fs\n", time.Since(start).Seconds())
 	m.showInsights = true
-	_ = m.View()
+	_ = m.View().Content
 	reportHeap("insights")
 
 	for i := 1; i <= reloads; i++ {
@@ -55,7 +55,7 @@ func TestFootprint(t *testing.T) {
 			t.Fatal(err)
 		}
 		m = send(m, RepoLoadedMsg{Repo: next})
-		_ = m.View()
+		_ = m.View().Content
 		reportHeap(fmt.Sprintf("reload %d", i))
 	}
 	if out := os.Getenv("GITREE_FOOTPRINT_HEAP"); out != "" {

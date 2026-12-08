@@ -1,6 +1,6 @@
 package graph
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 type ColorPalette struct {
 	branchColors map[string]lipgloss.Style

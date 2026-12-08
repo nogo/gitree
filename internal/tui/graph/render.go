@@ -1,9 +1,10 @@
 package graph
 
 import (
+	"image/color"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // RowRenderer handles rendering graph cells for display
@@ -156,7 +157,7 @@ func (r *RowRenderer) getConnector(row, lane int, node *CommitNode, maxLanes int
 
 // colorForLane returns the style for a given lane
 func (r *RowRenderer) colorForLane(lane int) lipgloss.Style {
-	colors := []lipgloss.Color{
+	colors := []color.Color{
 		lipgloss.Color("205"), // pink
 		lipgloss.Color("86"),  // cyan
 		lipgloss.Color("156"), // green
