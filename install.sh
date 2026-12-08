@@ -6,7 +6,7 @@
 # Run it again to update. It does nothing when the installed version is current.
 #
 # Environment:
-#   GITREE_VERSION      tag to install, e.g. v0.5.0 (default: latest release)
+#   GITREE_VERSION      tag to install, e.g. v1.0.0 (default: latest release)
 #   GITREE_INSTALL_DIR  target directory (default: where gitree already is, else ~/.local/bin)
 #
 # Supports macOS and Linux on amd64 and arm64. Needs curl and tar.
@@ -50,7 +50,7 @@ if [ -z "$dir" ]; then
   if [ -n "$existing" ]; then dir=$(dirname "$existing"); else dir="$HOME/.local/bin"; fi
 fi
 
-# `gitree --version` prints "gitree v0.5.0 (abc1234)".
+# `gitree --version` prints "gitree v1.0.0 (abc1234)".
 current=""
 if [ -x "$dir/gitree" ]; then
   current=$("$dir/gitree" --version 2>/dev/null | awk '{print $2}') || current=""

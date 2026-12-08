@@ -131,11 +131,11 @@ Run the same command again to update; it does nothing when you are on the latest
 
 | Variable | Effect |
 |----------|--------|
-| `GITREE_VERSION=v0.4.1` | Install a specific release instead of the latest |
+| `GITREE_VERSION=v1.0.0` | Install a specific release instead of the latest |
 | `GITREE_INSTALL_DIR=/usr/local/bin` | Install somewhere else |
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nogo/gitree/main/install.sh | GITREE_VERSION=v0.4.1 sh
+curl -fsSL https://raw.githubusercontent.com/nogo/gitree/main/install.sh | GITREE_VERSION=v1.0.0 sh
 ```
 
 On Windows, download the zip from the [releases page](https://github.com/nogo/gitree/releases).

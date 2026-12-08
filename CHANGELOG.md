@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0] - 2026-12-08
+
+### Added
+- **Query line** - `/` holds every filter and the search in one line (`author:` `branch:` `tag:` `date:`, `-` to hide), filters live as you type, suggests values, and lists matches under the graph
+- **Insights pages** - `1`-`4` switch between Overview (age, size, languages, directories, README, CODEOWNERS), Activity, People (contributors per quarter, weekday × hour rhythm, subject areas) and Branches (ahead/behind, merged, stale, commits per release)
+- **install.sh** - install and update from GitHub releases, verified against checksums
+
+### Changed
+- Filter overlays replaced by the query line
+- Timeline bars on a log scale; ranges are set with `[` / `]` and kept in the query
+- Help fits 80x24; footer hints drop by priority on narrow terminals
+- Faster loading on large repositories: pack files kept open, topological sort with a heap, lanes as bitsets
+- Requires Go 1.27
+
+### Fixed
+- Symbolic refs like `origin/HEAD` no longer listed as branches
+- Full-width diff lines no longer wrap
+
 ## [0.5.0] - 2026-02-03
 
 ### Added
