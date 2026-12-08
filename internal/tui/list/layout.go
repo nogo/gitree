@@ -28,6 +28,9 @@ const (
 
 	// Minimum message width
 	minMessageWidth = 20
+
+	// Badges may always take this many cells, even in a narrow message column
+	minBadgeWidth = 16
 )
 
 // NewRowLayout calculates column widths based on terminal width and graph lanes.

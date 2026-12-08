@@ -1,10 +1,15 @@
 package graph
 
 import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/nogo/gitree/internal/domain"
+	"github.com/nogo/gitree/internal/tui/text"
 )
 
 // Renderer handles graph visualization for commit lists
@@ -14,6 +19,7 @@ type Renderer struct {
 	head       string
 	colors     *ColorPalette
 	branchTips map[string]bool
+	remoteRefs map[string]bool // short names of remote-tracking refs, e.g. "origin/feature/x"
 	layout     *GraphLayout
 	rowRender  *RowRenderer
 }
@@ -22,8 +28,12 @@ type Renderer struct {
 func NewRenderer(commits []domain.Commit, branches []domain.Branch, head string) *Renderer {
 	// Build branch tips lookup
 	tips := make(map[string]bool)
+	remotes := make(map[string]bool)
 	for _, b := range branches {
 		tips[b.HeadHash] = true
+		if b.IsRemote {
+			remotes[b.Name] = true
+		}
 	}
 
 	// Build the DAG layout
@@ -36,6 +46,7 @@ func NewRenderer(commits []domain.Commit, branches []domain.Branch, head string)
 		head:       head,
 		colors:     colors,
 		branchTips: tips,
+		remoteRefs: remotes,
 		layout:     layout,
 		rowRender:  NewRowRenderer(layout, colors),
 	}
@@ -94,98 +105,112 @@ func (r *Renderer) RenderGraphCellDimmed(i int) string {
 	return r.rowRender.RenderRowDimmed(i)
 }
 
-// RenderBranchBadges returns styled branch labels for commit
-// Merges local and remote branches with same name (e.g., "main | origin")
-func (r *Renderer) RenderBranchBadges(c domain.Commit) string {
-	if len(c.BranchRefs) == 0 {
-		return ""
-	}
+// badge is one label in front of a commit message: a branch group or a tag.
+type badge struct {
+	label string
+	style lipgloss.Style
+}
 
-	// Group branches by base name
-	type branchInfo struct {
-		hasLocal  bool
-		hasRemote bool
-		remotes   []string // remote names like "origin", "upstream"
+// RenderBadges returns the commit's branch and tag labels, at most maxWidth
+// cells wide including the trailing space. Badges that don't fit collapse into
+// a "+N" count, so a commit with many refs still leaves room for its message.
+func (r *Renderer) RenderBadges(c domain.Commit, maxWidth int) string {
+	badges := append(r.branchBadges(c), tagBadges(c)...)
+	var b strings.Builder
+	used := 0
+	for i, bd := range badges {
+		rest := len(badges) - i - 1
+		reserve := 0
+		if rest > 0 {
+			reserve = len(fmt.Sprintf("+%d ", rest))
+		}
+		label := bd.label
+		if used+text.Width(label)+1+reserve > maxWidth {
+			if i > 0 {
+				b.WriteString(MoreBadgeStyle.Render(fmt.Sprintf("+%d", len(badges)-i)) + " ")
+				break
+			}
+			room := maxWidth - 1 - reserve
+			if room < 1 {
+				return ""
+			}
+			label = text.Truncate(label, room)
+		}
+		b.WriteString(bd.style.Render(label) + " ")
+		used += text.Width(label) + 1
 	}
-	groups := make(map[string]*branchInfo)
+	return b.String()
+}
 
+// branchBadges groups a commit's branch refs by name, so a local branch and
+// its remote copies share one badge ("main | origin"). Local branches come
+// first, then remote-only ones, each sorted by name, so the order is stable
+// across reloads.
+func (r *Renderer) branchBadges(c domain.Commit) []badge {
+	type group struct {
+		local   bool
+		remotes []string
+	}
+	groups := make(map[string]*group)
 	for _, ref := range c.BranchRefs {
-		if after, ok := strings.CutPrefix(ref, "origin/"); ok {
-			baseName := after
-			if groups[baseName] == nil {
-				groups[baseName] = &branchInfo{}
-			}
-			groups[baseName].hasRemote = true
-			groups[baseName].remotes = append(groups[baseName].remotes, "origin")
-		} else if strings.Contains(ref, "/") {
-			// Other remotes like "upstream/main"
-			parts := strings.SplitN(ref, "/", 2)
-			if len(parts) == 2 {
-				remoteName, baseName := parts[0], parts[1]
-				if groups[baseName] == nil {
-					groups[baseName] = &branchInfo{}
-				}
-				groups[baseName].hasRemote = true
-				groups[baseName].remotes = append(groups[baseName].remotes, remoteName)
-			}
+		name, remote := ref, ""
+		if r.remoteRefs[ref] {
+			remote, name, _ = strings.Cut(ref, "/")
+		}
+		g := groups[name]
+		if g == nil {
+			g = &group{}
+			groups[name] = g
+		}
+		if remote == "" {
+			g.local = true
 		} else {
-			// Local branch
-			if groups[ref] == nil {
-				groups[ref] = &branchInfo{}
-			}
-			groups[ref].hasLocal = true
+			g.remotes = append(g.remotes, remote)
 		}
 	}
 
-	// Build badges
-	var badges []string
-	for baseName, info := range groups {
-		var label string
-		if info.hasLocal && info.hasRemote {
-			// Merge: "main | origin" or "main | origin, upstream"
-			label = baseName + " | " + strings.Join(info.remotes, ", ")
-		} else if info.hasLocal {
-			label = baseName
-		} else {
-			// Remote only
-			label = info.remotes[0] + "/" + baseName
+	names := slices.Collect(maps.Keys(groups))
+	slices.SortFunc(names, func(a, b string) int {
+		// false sorts before true: local groups first
+		return cmp.Or(cmp.Compare(btoi(!groups[a].local), btoi(!groups[b].local)), cmp.Compare(a, b))
+	})
+
+	badges := make([]badge, 0, len(names))
+	for _, name := range names {
+		g := groups[name]
+		slices.Sort(g.remotes)
+		switch {
+		case g.local && len(g.remotes) > 0:
+			badges = append(badges, badge{name + " | " + strings.Join(g.remotes, ", "), r.localBadgeStyle(name)})
+		case g.local:
+			badges = append(badges, badge{name, r.localBadgeStyle(name)})
+		default:
+			badges = append(badges, badge{g.remotes[0] + "/" + name, OriginBadgeStyle})
 		}
-
-		style := r.badgeStyleForGroup(baseName, info.hasLocal, info.hasRemote)
-		badges = append(badges, style.Render(label))
 	}
-
-	if len(badges) == 0 {
-		return ""
-	}
-	return strings.Join(badges, " ") + " "
+	return badges
 }
 
-// badgeStyleForGroup returns style based on branch type
-func (r *Renderer) badgeStyleForGroup(baseName string, hasLocal, hasRemote bool) lipgloss.Style {
-	if hasLocal {
-		// Use local branch color
-		color := r.colors.ForBranch(baseName)
-		return BadgeStyle.Background(color.GetForeground()).Foreground(lipgloss.Color("0"))
+func btoi(b bool) int {
+	if b {
+		return 1
 	}
-	// Remote only
-	return OriginBadgeStyle
+	return 0
 }
 
-// RenderTagBadges returns styled tag labels for commit
-// Format: <tagname> with yellow/gold background
-func (r *Renderer) RenderTagBadges(c domain.Commit) string {
-	if len(c.Tags) == 0 {
-		return ""
-	}
+// localBadgeStyle colours a local branch badge with its lane colour.
+func (r *Renderer) localBadgeStyle(name string) lipgloss.Style {
+	color := r.colors.ForBranch(name)
+	return BadgeStyle.Background(color.GetForeground()).Foreground(lipgloss.Color("0"))
+}
 
-	var badges []string
+// tagBadges returns the commit's tags as "<name>" labels.
+func tagBadges(c domain.Commit) []badge {
+	badges := make([]badge, 0, len(c.Tags))
 	for _, tag := range c.Tags {
-		label := "<" + tag + ">"
-		badges = append(badges, TagBadgeStyle.Render(label))
+		badges = append(badges, badge{"<" + tag + ">", TagBadgeStyle})
 	}
-
-	return strings.Join(badges, " ") + " "
+	return badges
 }
 
 // RenderContinuation returns continuation lines for expanded row areas

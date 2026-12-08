@@ -497,8 +497,10 @@ func (m Model) buildRowWithLayout(i int, c domain.Commit, isMatch bool, layout R
 		graphCell = m.graph.RenderGraphCellDimmed(i)
 	}
 
-	// Message with badges (branches first, then tags)
-	badges := m.graph.RenderBranchBadges(c) + m.graph.RenderTagBadges(c)
+	// Message with badges (branches first, then tags). Badges get whatever
+	// the message doesn't need, and at least two fifths of the column.
+	badgeWidth := max(layout.Message*2/5, layout.Message-text.Width(c.Message), minBadgeWidth)
+	badges := m.graph.RenderBadges(c, badgeWidth)
 	badgeLen := text.Width(badges)
 	msgAvail := max(layout.Message-badgeLen, 5)
 	message := badges + text.Truncate(c.Message, msgAvail)

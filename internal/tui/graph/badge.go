@@ -1,10 +1,6 @@
 package graph
 
-import (
-	"strings"
-
-	"github.com/charmbracelet/lipgloss"
-)
+import "github.com/charmbracelet/lipgloss"
 
 var (
 	BadgeStyle = lipgloss.NewStyle().
@@ -23,16 +19,8 @@ var (
 	TagBadgeStyle = lipgloss.NewStyle().
 			Background(lipgloss.Color("220")).
 			Foreground(lipgloss.Color("0"))
-)
 
-func (r *Renderer) badgeStyle(ref string) lipgloss.Style {
-	if ref == "HEAD" {
-		return HeadBadgeStyle
-	}
-	if strings.Contains(ref, "origin") || strings.Contains(ref, "/") {
-		return OriginBadgeStyle
-	}
-	// Use branch color for local branches
-	color := r.colors.ForBranch(ref)
-	return BadgeStyle.Background(color.GetForeground()).Foreground(lipgloss.Color("0"))
-}
+	// MoreBadgeStyle marks the "+N" count of badges that didn't fit.
+	MoreBadgeStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("245"))
+)
