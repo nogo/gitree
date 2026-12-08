@@ -19,10 +19,10 @@ type CommitNode struct {
 
 // GraphLayout holds the complete graph structure
 type GraphLayout struct {
-	Nodes        []*CommitNode
-	HashToNode   map[string]*CommitNode
-	MaxLanes     int
-	ActiveLanes  []map[int]bool // active lanes at each row (computed during assignLanes)
+	Nodes       []*CommitNode
+	HashToNode  map[string]*CommitNode
+	MaxLanes    int
+	ActiveLanes []map[int]bool // active lanes at each row (computed during assignLanes)
 }
 
 // BuildLayout constructs the graph layout from commits

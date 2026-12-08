@@ -19,12 +19,12 @@ import (
 func main() {
 	// Define flags
 	var (
-		showVersion   = flag.Bool("version", false, "Show version information")
-		showHelp      = flag.Bool("help", false, "Show help message")
-		checkUpdateF  = flag.Bool("check-update", false, "Check for new releases")
-		filterBranch  = flag.String("branch", "", "Filter by branch name")
-		filterAuthor  = flag.String("author", "", "Filter by author name")
-		filterTag     = flag.String("tag", "", "Filter by tag name")
+		showVersion  = flag.Bool("version", false, "Show version information")
+		showHelp     = flag.Bool("help", false, "Show help message")
+		checkUpdateF = flag.Bool("check-update", false, "Check for new releases")
+		filterBranch = flag.String("branch", "", "Filter by branch name")
+		filterAuthor = flag.String("author", "", "Filter by author name")
+		filterTag    = flag.String("tag", "", "Filter by tag name")
 	)
 
 	// Short flags

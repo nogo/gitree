@@ -103,4 +103,3 @@ func TestRecalculateEmpty(t *testing.T) {
 		t.Errorf("expected 0 commits, got %d", v.Summary().TotalCommits)
 	}
 }
-

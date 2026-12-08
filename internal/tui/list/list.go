@@ -23,11 +23,11 @@ type Model struct {
 	matchIndices      map[int]bool    // indices of search matches (nil = no search)
 
 	// Expansion state
-	expanded         bool                 // whether a commit is expanded
-	expandedFiles    []domain.FileChange  // files for expanded commit
-	expandedLoading  bool                 // loading files
-	fileCursor       int                  // cursor within file list
-	fileScrollOffset int                  // scroll offset for file list
+	expanded         bool                // whether a commit is expanded
+	expandedFiles    []domain.FileChange // files for expanded commit
+	expandedLoading  bool                // loading files
+	fileCursor       int                 // cursor within file list
+	fileScrollOffset int                 // scroll offset for file list
 }
 
 func New(repo *domain.Repository) Model {

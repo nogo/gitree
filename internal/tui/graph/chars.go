@@ -25,17 +25,17 @@ const (
 	CellEmpty CellType = iota
 	CellNode
 	CellNodeHollow
-	CellPassThrough  // vertical line continues
-	CellHorizontal   // horizontal connection
-	CellCornerTR     // ┐
-	CellCornerBR     // ┘
-	CellCornerTL     // ┌
-	CellCornerBL     // └
-	CellTeeRight     // ├
-	CellTeeLeft      // ┤
-	CellTeeDown      // ┬
-	CellTeeUp        // ┴
-	CellCross        // ┼
+	CellPassThrough // vertical line continues
+	CellHorizontal  // horizontal connection
+	CellCornerTR    // ┐
+	CellCornerBR    // ┘
+	CellCornerTL    // ┌
+	CellCornerBL    // └
+	CellTeeRight    // ├
+	CellTeeLeft     // ┤
+	CellTeeDown     // ┬
+	CellTeeUp       // ┴
+	CellCross       // ┼
 )
 
 // CellChar returns the character for a cell type

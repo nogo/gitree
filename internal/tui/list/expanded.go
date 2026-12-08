@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	expandedHeight     = 10 // Fixed height for expanded section
-	minTwoColumnWidth  = 100
-	minSingleColWidth  = 60
-	maxVisibleFiles    = 6
+	expandedHeight    = 10 // Fixed height for expanded section
+	minTwoColumnWidth = 100
+	minSingleColWidth = 60
+	maxVisibleFiles   = 6
 )
 
 // Styles for expanded view

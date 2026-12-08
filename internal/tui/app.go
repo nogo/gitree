@@ -26,13 +26,13 @@ func spinnerTick() tea.Cmd {
 }
 
 type Model struct {
-	repo     *domain.Repository
-	repoPath string
-	reader   domain.GitReader
-	list     list.Model
-	diffView diff.DiffView
-	filters  *filtering.Manager
-	search   search.Search
+	repo                *domain.Repository
+	repoPath            string
+	reader              domain.GitReader
+	list                list.Model
+	diffView            diff.DiffView
+	filters             *filtering.Manager
+	search              search.Search
 	histogram           histogram.Histogram
 	insights            insights.InsightsView
 	watcher             *watcher.Watcher
@@ -632,7 +632,6 @@ func (m Model) loadInsights() tea.Cmd {
 		}
 	}
 }
-
 
 func (m Model) View() string {
 	if !m.ready {

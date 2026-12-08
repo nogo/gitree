@@ -21,7 +21,7 @@ var (
 
 	// Dimmed styles for non-highlighted commits
 	DimmedHashStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.Color("239"))
+			Foreground(lipgloss.Color("239"))
 
 	DimmedAuthorStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("239"))

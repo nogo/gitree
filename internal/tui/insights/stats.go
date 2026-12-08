@@ -26,11 +26,11 @@ type FileStats struct {
 
 // Summary holds overall repository statistics.
 type Summary struct {
-	TotalCommits  int
-	TotalAuthors  int
-	TotalFiles    int
-	FirstCommit   time.Time
-	LastCommit    time.Time
+	TotalCommits   int
+	TotalAuthors   int
+	TotalFiles     int
+	FirstCommit    time.Time
+	LastCommit     time.Time
 	TotalAdditions int
 	TotalDeletions int
 }

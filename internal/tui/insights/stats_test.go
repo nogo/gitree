@@ -11,12 +11,12 @@ func TestComputeAuthorStats(t *testing.T) {
 	now := time.Now()
 
 	tests := []struct {
-		name           string
-		commits        []domain.Commit
-		topN           int
-		expectedLen    int
-		expectedFirst  string // email of top author
-		expectedCount  int    // commit count of top author
+		name          string
+		commits       []domain.Commit
+		topN          int
+		expectedLen   int
+		expectedFirst string // email of top author
+		expectedCount int    // commit count of top author
 	}{
 		{
 			name:        "empty commit list",
@@ -206,17 +206,17 @@ func TestComputeSummary(t *testing.T) {
 	lastWeek := now.Add(-7 * 24 * time.Hour)
 
 	tests := []struct {
-		name         string
-		commits      []domain.Commit
-		authorStats  []AuthorStats
-		fileStats    []FileStats
-		wantCommits  int
-		wantAuthors  int
-		wantFiles    int
-		wantFirst    time.Time
-		wantLast     time.Time
-		wantAdds     int
-		wantDels     int
+		name        string
+		commits     []domain.Commit
+		authorStats []AuthorStats
+		fileStats   []FileStats
+		wantCommits int
+		wantAuthors int
+		wantFiles   int
+		wantFirst   time.Time
+		wantLast    time.Time
+		wantAdds    int
+		wantDels    int
 	}{
 		{
 			name:        "empty inputs",

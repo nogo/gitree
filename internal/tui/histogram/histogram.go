@@ -18,9 +18,9 @@ type Bin struct {
 // Histogram displays commit density over time
 type Histogram struct {
 	bins           []Bin
-	cursor         int  // current bin position when focused
-	selectionStart int  // -1 if no selection
-	selectionEnd   int  // -1 if no selection
+	cursor         int // current bin position when focused
+	selectionStart int // -1 if no selection
+	selectionEnd   int // -1 if no selection
 	focused        bool
 	visible        bool
 	width          int
