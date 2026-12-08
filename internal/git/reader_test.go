@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -294,6 +295,29 @@ func TestLoadFileChanges_ModifiedFile(t *testing.T) {
 	}
 	if fc.Status != 1 { // FileModified = 1
 		t.Errorf("expected FileModified status (1), got %d", fc.Status)
+	}
+}
+
+func TestLoadFileChangesFor_MatchesSingleLoadsAndSkipsUnknown(t *testing.T) {
+	tr := setupTestRepo(t)
+	r := NewReader()
+	unknown := "0000000000000000000000000000000000000000"
+
+	got, err := r.LoadFileChangesFor(tr.path, append(tr.hashes[:3:3], unknown))
+	if err != nil {
+		t.Fatalf("LoadFileChangesFor failed: %v", err)
+	}
+	if _, ok := got[unknown]; ok {
+		t.Error("unknown commit has an entry")
+	}
+	for _, hash := range tr.hashes[:3] {
+		want, err := r.LoadFileChanges(tr.path, hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got[hash], want) {
+			t.Errorf("commit %s: batch = %+v, single = %+v", hash[:7], got[hash], want)
+		}
 	}
 }
 

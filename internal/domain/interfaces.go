@@ -6,6 +6,7 @@ type GitReader interface {
 	LoadBranches(path string) ([]Branch, error)
 	LoadFileDiff(path, commitHash, filePath string) (string, bool, error)
 	LoadFileChanges(path, commitHash string) ([]FileChange, error)
+	LoadFileChangesFor(path string, commitHashes []string) (map[string][]FileChange, error)
 }
 
 type RepositoryWatcher interface {

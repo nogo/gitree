@@ -488,10 +488,7 @@ func (m *Model) recalculateListHeight() {
 	// Header(1) + separator(1) + column headers(1) + separator(1) + footer(1) = 5 lines
 	// Plus histogram height if visible
 	histHeight := m.histogram.Height()
-	contentHeight := m.height - 5 - histHeight
-	if contentHeight < 1 {
-		contentHeight = 1
-	}
+	contentHeight := max(m.height-5-histHeight, 1)
 	m.list.SetSize(m.width, contentHeight)
 }
 
@@ -499,10 +496,7 @@ func (m *Model) insightsContentHeight() int {
 	// Header(1) + separator(1) + separator(1) + footer(1) = 4 lines (no column headers)
 	// Plus histogram height if visible
 	histHeight := m.histogram.Height()
-	contentHeight := m.height - 4 - histHeight
-	if contentHeight < 1 {
-		contentHeight = 1
-	}
+	contentHeight := max(m.height-4-histHeight, 1)
 	return contentHeight
 }
 
@@ -557,43 +551,15 @@ func (m Model) loadInsights() tea.Cmd {
 		// Author stats use all commits (fast - just metadata)
 		// File stats only need recent commits to be meaningful
 		const maxFileChangeCommits = 200
-		fileChangeLimit := len(commits)
-		if fileChangeLimit > maxFileChangeCommits {
-			fileChangeLimit = maxFileChangeCommits
+		fileChangeLimit := min(len(commits), maxFileChangeCommits)
+
+		hashes := make([]string, fileChangeLimit)
+		for i := range hashes {
+			hashes[i] = commits[i].Hash
 		}
-
-		// Load file changes in parallel for better performance
-		type result struct {
-			hash  string
-			files []domain.FileChange
-		}
-		resultChan := make(chan result, fileChangeLimit)
-
-		// Use worker pool to limit concurrency
-		const maxWorkers = 20
-		sem := make(chan struct{}, maxWorkers)
-
-		for i := 0; i < fileChangeLimit; i++ {
-			go func(commit domain.Commit) {
-				sem <- struct{}{}        // acquire
-				defer func() { <-sem }() // release
-
-				files, err := reader.LoadFileChanges(repoPath, commit.Hash)
-				if err == nil {
-					resultChan <- result{hash: commit.Hash, files: files}
-				} else {
-					resultChan <- result{hash: commit.Hash, files: nil}
-				}
-			}(commits[i])
-		}
-
-		// Collect results
-		fileChanges := make(map[string][]domain.FileChange)
-		for i := 0; i < fileChangeLimit; i++ {
-			r := <-resultChan
-			if r.files != nil {
-				fileChanges[r.hash] = r.files
-			}
+		fileChanges, err := reader.LoadFileChangesFor(repoPath, hashes)
+		if err != nil {
+			fileChanges = nil // insights shows author stats without file stats
 		}
 
 		return InsightsLoadedMsg{

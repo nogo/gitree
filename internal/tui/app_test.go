@@ -19,6 +19,9 @@ func (nopReader) LoadFileDiff(string, string, string) (string, bool, error) { re
 func (nopReader) LoadFileChanges(string, string) ([]domain.FileChange, error) {
 	return nil, nil
 }
+func (nopReader) LoadFileChangesFor(string, []string) (map[string][]domain.FileChange, error) {
+	return nil, nil
+}
 
 func newTestModel() Model {
 	day := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)

@@ -281,8 +281,8 @@ func (r *Reader) loadBranchesFromRepo(repo *git.Repository) ([]domain.Branch, er
 }
 
 func firstLine(s string) string {
-	if idx := strings.Index(s, "\n"); idx != -1 {
-		return s[:idx]
+	if before, _, ok := strings.Cut(s, "\n"); ok {
+		return before
 	}
 	return s
 }
@@ -397,7 +397,28 @@ func (r *Reader) LoadFileChanges(path string, commitHash string) ([]domain.FileC
 	if err != nil {
 		return nil, err
 	}
+	return fileChanges(repo, commitHash)
+}
 
+// LoadFileChangesFor returns the file changes of each commit in hashes, keyed
+// by hash; a commit that fails to load is left out. It opens the repository
+// once for the whole batch, because every open rebuilds go-git's pack index
+// (~55 MB for a 44k-commit repo). Nothing is kept after it returns.
+func (r *Reader) LoadFileChangesFor(path string, hashes []string) (map[string][]domain.FileChange, error) {
+	repo, err := git.PlainOpen(path)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string][]domain.FileChange, len(hashes))
+	for _, hash := range hashes {
+		if files, err := fileChanges(repo, hash); err == nil && files != nil {
+			result[hash] = files
+		}
+	}
+	return result, nil
+}
+
+func fileChanges(repo *git.Repository, commitHash string) ([]domain.FileChange, error) {
 	changes, err := getCommitChanges(repo, commitHash)
 	if err != nil {
 		return nil, err
