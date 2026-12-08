@@ -311,6 +311,11 @@ func (r *Reader) loadBranchesFromRepo(repo *git.Repository) ([]domain.Branch, er
 	}
 
 	err = refs.ForEach(func(ref *plumbing.Reference) error {
+		// origin/HEAD is a symbolic ref to another remote branch, not a branch
+		// of its own; listing it only adds a duplicate filter entry.
+		if ref.Type() == plumbing.SymbolicReference {
+			return nil
+		}
 		if strings.HasPrefix(ref.Name().String(), "refs/remotes/") {
 			branches = append(branches, domain.Branch{
 				Name:     ref.Name().Short(),
