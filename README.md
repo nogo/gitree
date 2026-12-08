@@ -161,7 +161,7 @@ go install github.com/nogo/gitree/cmd/gitree@latest
 ```bash
 git clone https://github.com/nogo/gitree.git
 cd gitree
-make build
+mise run build
 # Binary is in bin/gitree
 ```
 

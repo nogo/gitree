@@ -1,0 +1,62 @@
+# Toolchain and tasks for gitree. `mise run check` is the check from
+# CODING_STANDARDS.md; a change is done when it passes.
+
+[tools]
+go = "1.27.4"
+golangci-lint = "2.15.0"
+
+[env]
+BINARY = "bin/gitree"
+
+[tasks.build]
+description = "Build gitree with version and commit stamped in, into bin/gitree"
+run = """
+set -e
+VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+PKG=github.com/nogo/gitree/internal/version
+go build -ldflags "-s -w -X $PKG.Version=$VERSION -X $PKG.GitCommit=$COMMIT" -o "$BINARY" ./cmd/gitree
+"""
+
+[tasks.run]
+description = "Build and start gitree on this repository"
+depends = ["build"]
+run = '"$BINARY"'
+
+[tasks.install]
+description = "Build gitree into $GOBIN"
+depends = ["check"]
+run = """
+set -e
+VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+PKG=github.com/nogo/gitree/internal/version
+go install -ldflags "-s -w -X $PKG.Version=$VERSION -X $PKG.GitCommit=$COMMIT" ./cmd/gitree
+"""
+
+[tasks.test]
+description = "Run the tests"
+run = "go test ./..."
+
+[tasks.fmt]
+description = "Apply gofmt formatting"
+run = "gofmt -w cmd internal"
+
+[tasks.lint]
+description = "Run golangci-lint (not part of check yet; no config)"
+run = "golangci-lint run"
+
+[tasks.clean]
+description = "Remove build artifacts"
+run = "rm -rf bin/ && go clean"
+
+# Unlike `make all`, check changes no files: it fails and names what to fix.
+[tasks.check]
+description = "Format check, tidy check, vet, tests, build"
+run = [
+  "test -z \"$(gofmt -l cmd internal)\" || { gofmt -l cmd internal; echo 'gofmt: run mise run fmt' >&2; exit 1; }",
+  "go mod tidy -diff",
+  "go vet ./...",
+  "go test ./...",
+  "go build -o /dev/null ./cmd/gitree",
+]
