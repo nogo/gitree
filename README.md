@@ -21,32 +21,32 @@ A small demo repository with three feature branches, a fix branch and three tags
 gitree                                                                                  shop-api
 ────────────────────────────────────────────────────────────────────────────────────────────────
   Graph  Message                                                     Author        Date     Hash
-> ●      main Add refunds table                                         Bob      2w ago  659793a
-  │ ●    feature/refunds Add refund endpoint                          Carol      3w ago  1c9fccc
-  ●─┘    Rotate signing keys                                           Dave       Nov 2  8724973
-  ●─┐    <v0.3.0> Merge branch 'feature/web-checkout'                 Alice      Oct 14  ff00f10
-  │ ●    feature/web-checkout Show order summary                       Erin      Oct 12  6999287
-  ● │    Add request logging                                          Alice       Oct 9  bf4235c
-  │ ●    Validate card form                                            Erin       Oct 6  a623032
-  ● │    Add migration runner                                           Bob       Oct 5  a2c72c5
-  │ ●    Add checkout page                                             Erin       Oct 2  221d006
-  ●─┐    <v0.2.0> Merge branch 'feature/payments'                     Alice      Sep 25  18d2f31
-  ●─│─┐  Merge branch 'fix/auth'                                      Alice      Sep 22  a21726c
-  │ │ ●  fix/auth Fix token expiry check                               Dave      Sep 20  a7223f7
-  │ ● │  feature/payments Retry failed payment webhooks               Carol      Sep 18  d1625ba
-  ●─│─┘  Index orders by customer                                       Bob      Sep 16  9d9e408
-  │ ●    Add payment provider client                                  Carol      Sep 15  4f8aedc
-  ●─┘    <v0.1.0> Add orders schema                                     Bob       Sep 8  d4e65bf
-  ●      Add HTTP server                                              Alice       Sep 3  e836d07
-  ●      Initial project skeleton                                     Alice       Sep 1  5bcdf1d
+> ●      main Add refunds table                                         Bob      2w ago  474468d
+  │ ●    feature/refunds Add refund endpoint                          Carol      3w ago  721c3a1
+  ●─┘    Rotate signing keys                                           Dave       Nov 2  2d5b0a5
+  ●─┐    <v0.3.0> Merge branch 'feature/web-checkout'                 Alice      Oct 14  7e86a05
+  │ ●    feature/web-checkout Show order summary                       Erin      Oct 12  cac63af
+  ● │    Add request logging                                          Alice       Oct 9  cdefd3c
+  │ ●    Validate card form                                            Erin       Oct 6  afbe1b8
+  ● │    Add migration runner                                           Bob       Oct 5  fbc553c
+  │ ●    Add checkout page                                             Erin       Oct 2  633badb
+  ●─┐    <v0.2.0> Merge branch 'feature/payments'                     Alice      Sep 25  3156148
+  ●─│─┐  Merge branch 'fix/auth'                                      Alice      Sep 22  22278a1
+  │ │ ●  fix/auth Fix token expiry check                               Dave      Sep 20  570a7ee
+  │ ● │  feature/payments Retry failed payment webhooks               Carol      Sep 18  c437961
+  ●─│─┘  Index orders by customer                                       Bob      Sep 16  3cb9727
+  │ ●    Add payment provider client                                  Carol      Sep 15  88516a7
+  ●─┘    <v0.1.0> Add orders schema                                     Bob       Sep 8  49bdfe7
+  ●      Add HTTP server                                              Alice       Sep 3  97ec5a1
+  ●      Initial project skeleton                                     Alice       Sep 1  3121ba0
 ────────────────────────────────────────────────────────────────────────────────────────────────
-  Sep 01 '26 Sep 15 '26               Oct 06 '26               Oct 27 '26           Nov 17 '26
-  ⣤       ⣀       ⣿       ⣤        ⣤       ⣶       ⣀                ⣀               ⣀        ⣀
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-● 18/18 commits  [/]query [tab]timeline [i]nsights [a]uthor [b]ranch [t]ag [c]lear [?]help [q]
+  Sep 01 '26       Sep 22 '26             Oct 13 '26             Nov 03 '26         Nov 24 '26
+  ⣶      ⣀       ⣿      ⣶       ⣶      ⣶       ⣀              ⣀                      ⣀       ⣀
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+● 18/18 commits      [/]query [tab]timeline [i]nsights [a]uthor [b]ranch [c]lear all [?]help [q]
 ```
 
-Top to bottom: the commit graph with branch heads and `<tags>`, the date histogram of commit density, and the status bar (`●` means gitree is watching the repository for changes).
+Top to bottom: the commit graph with branch heads and `<tags>`, the date histogram of commit density, and the status bar (`●` means gitree is watching the repository for changes). More screens — commit, diff, query, timeline, every insights page — are in [docs/screens](docs/screens/README.md).
 
 ## How you use it
 
@@ -55,15 +55,15 @@ Top to bottom: the commit graph with branch heads and `<tags>`, the date histogr
 Each lane is a branch; `┐` and `┘` show where branches fork and merge. The graph is only as wide as the lanes in view, so the messages keep their space. Press `Enter` on a commit to open its files inline, without losing your place in the graph:
 
 ```
-> ● │    Add request logging                                          Alice       Oct 9  bf4235c
+> ● │    Add request logging                                          Alice       Oct 9  cdefd3c
   │ │   ╔════════════════════════════════════════════════════════════════════════════════════╗
-  │ │   ║ Commit: bf4235cd02f…                                                               ║
+  │ │   ║ Commit: cdefd3c4a83…                                                               ║
   │ │   ║ Author: Alice                                                                      ║
   │ │   ╟────────────────────────────────────────────────────────────────────────────────────╢
   │ │   ║ Files (1)  +1 -0                                                                   ║
-  │ │   ║ > M api/server.go                                                  +1 -0           ║
+  │ │   ║ > M api/server.go                                                            +1 -0 ║
   │ │   ╚══════════════════════ [j/k] file  [Enter] diff  [Esc] close ═══════════════════════╝
-  │ ●    Validate card form                                            Erin       Oct 6  a623032
+  │ ●    Validate card form                                            Erin       Oct 6  afbe1b8
 ```
 
 `Enter` on a file opens its diff with syntax highlighting; `h` / `l` step through the commit's files.
