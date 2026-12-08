@@ -15,7 +15,8 @@ import (
 
 // TestFootprint drives a real repository through what a session does: load,
 // render, open insights, and several watcher reloads. It prints live heap
-// after each step, so growth per reload shows up as a rising line.
+// after each step, so growth per reload shows up as a rising line, and the
+// time to read the repository and to the first rendered screen.
 // Run it with `mise run measure:rss`; it skips without GITREE_FOOTPRINT_REPO.
 // GITREE_FOOTPRINT_HEAP=<file> also writes a profile of the live heap at the end.
 func TestFootprint(t *testing.T) {
@@ -25,20 +26,23 @@ func TestFootprint(t *testing.T) {
 	}
 	const reloads = 5
 
+	start := time.Now()
 	reader := git.NewReader()
 	repo, err := reader.LoadRepository(path)
+	readTime := time.Since(start)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fmt.Printf("commits %d branches %d\n", len(repo.Commits), len(repo.Branches))
-	reportHeap("read")
 
 	m := NewModel(repo, path, nil, reader)
 	m = send(m, tea.WindowSizeMsg{Width: 200, Height: 50})
 	_ = m.View()
+	firstScreen := time.Since(start)
+	fmt.Printf("time.read %.2fs\ntime.first-screen %.2fs\n", readTime.Seconds(), firstScreen.Seconds())
 	reportHeap("loaded")
 
-	start := time.Now()
+	start = time.Now()
 	m = send(m, m.loadInsights()())
 	fmt.Printf("time.insights %.2fs\n", time.Since(start).Seconds())
 	m.showInsights = true

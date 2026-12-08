@@ -63,7 +63,7 @@ run = [
 ]
 
 [tasks."measure:rss"]
-description = "Live heap per step and peak RSS of a session on GITREE_FOOTPRINT_REPO (load, insights, 5 reloads)"
+description = "Time to first screen, live heap per step and peak RSS of a session on GITREE_FOOTPRINT_REPO (load, insights, 5 reloads)"
 run = """
 set -e
 : "${GITREE_FOOTPRINT_REPO:?set GITREE_FOOTPRINT_REPO to a repository path}"
