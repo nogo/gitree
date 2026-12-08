@@ -60,3 +60,21 @@ run = [
   "go test ./...",
   "go build -o /dev/null ./cmd/gitree",
 ]
+
+[tasks."measure:rss"]
+description = "Live heap per step and peak RSS of a session on GITREE_FOOTPRINT_REPO (load, insights, 5 reloads)"
+run = """
+set -e
+: "${GITREE_FOOTPRINT_REPO:?set GITREE_FOOTPRINT_REPO to a repository path}"
+BIN=$(mktemp -d)/tui.test
+go test -c -o "$BIN" ./internal/tui
+if [ "$(uname)" = Darwin ]; then
+  /usr/bin/time -l "$BIN" -test.run '^TestFootprint$' 2>&1 | grep -E 'commits|heap\\.|time\\.|maximum resident' \
+    | sed -E 's/^ *([0-9]+) +maximum resident set size/rss.peak \\1/' \
+    | LC_ALL=C awk '$1=="rss.peak" {printf "rss.peak %.1f MiB\\n", $2/1048576; next} {print}'
+else
+  /usr/bin/time -v "$BIN" -test.run '^TestFootprint$' 2>&1 | grep -E 'commits|heap\\.|time\\.|Maximum resident' \
+    | LC_ALL=C awk -F: '/Maximum resident/ {printf "rss.peak %.1f MiB\\n", $2/1024; next} {print}'
+fi
+rm -rf "$(dirname "$BIN")"
+"""

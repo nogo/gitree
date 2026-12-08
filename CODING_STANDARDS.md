@@ -11,7 +11,7 @@ Base: [Effective Go](https://go.dev/doc/effective_go), [Go Code Review Comments]
 - `go run github.com/uudashr/gocognit/cmd/gocognit@v1.2.0 -over 15 cmd internal`: cognitive complexity.
 - `go run github.com/mibk/dupl@v1.0.0 -t 100 -plumbing cmd internal`: duplication.
 - `go test -bench=. -benchmem ./internal/git ./internal/tui/graph`: load and render cost, compared with [BENCHMARKS.md](BENCHMARKS.md).
-- Peak RSS: none yet. A TUI run isn't scriptable. Budget: none yet.
+- `GITREE_FOOTPRINT_REPO=<repo> mise run measure:rss`: live heap after each step of a scripted session (load, insights, 5 reloads) and peak RSS. Reference: `~/Development/tests/zed` (44k commits). Budget: none yet.
 - Mutation: `GOFLAGS=-count=1 go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.5.0 unleash ./internal/<pkg>`. Without `-count=1`, cached test runs make every mutant look uncovered.
 - Flakiness: `go test -race -count=3 -shuffle=on ./...`.
 - History: `git log --name-only --format= | grep '\.go$' | sort | uniq -c | sort -rn | head`.
