@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -45,10 +46,7 @@ func (m Model) renderHeader() string {
 	title := HeaderStyle.Render("gitree")
 	repoName := HeaderDimStyle.Render(filepath.Base(m.repoPath))
 
-	// Calculate spacing to right-align repo name
-	titleLen := len("gitree")
-	repoLen := len(filepath.Base(m.repoPath))
-	spacing := max(m.width-titleLen-repoLen, 1)
+	spacing := max(m.width-lipgloss.Width(title)-lipgloss.Width(repoName), 1)
 
 	return title + strings.Repeat(" ", spacing) + repoName
 }
@@ -136,124 +134,111 @@ func (m Model) renderInsightsHeader() string {
 
 	repoName := HeaderDimStyle.Render(filepath.Base(m.repoPath))
 
-	// Calculate spacing to right-align repo name
-	titleLen := len("gitree") + len(" [Insights]") + len(loading)
-	repoLen := len(filepath.Base(m.repoPath))
-	spacing := max(m.width-titleLen-repoLen, 1)
+	spacing := max(m.width-lipgloss.Width(title+mode+loading)-lipgloss.Width(repoName), 1)
 
 	return title + mode + loading + strings.Repeat(" ", spacing) + repoName
 }
 
-func (m Model) renderInsightsFooter() string {
-	// Commit stats
-	filtered := m.FilteredCommitCount()
-	total := m.TotalCommitCount()
-	commitStats := fmt.Sprintf("%d/%d commits", filtered, total)
+// hint is one key hint in the footer. Hints with a higher drop value give way
+// first when the footer is too narrow; drop 0 is never removed.
+type hint struct {
+	text string
+	drop int
+}
 
-	// Context-sensitive keybindings
-	var keys string
-	if m.HistogramFocused() {
-		keys = "[←→]nav [+/-]zoom [[]start []]end [enter]apply [tab]back"
-	} else {
-		keys = "[i]graph [a]uthor [b]ranch [t]ag [r]ange [c]lear [q]uit"
+var (
+	graphHints = []hint{{"[i]nsights", 2}, {"[h]elp", 0}, {"[/]search", 1}, {"[a]uthor", 3}, {"[b]ranch", 3}, {"[t]ag", 3}, {"[r]ange", 4}, {"[c]lear", 1}, {"[q]", 0}}
+	matchHints = []hint{{"[n]ext", 0}, {"[N]prev", 1}, {"[/]search", 2}, {"[c]lear", 1}, {"[h]elp", 0}, {"[q]", 0}}
+	// The range filters while it changes; Enter only zooms the view to it.
+	histogramHints = []hint{{"[←→]move", 1}, {"[[]start", 0}, {"[]]end", 0}, {"[enter]fit", 2}, {"[+/-]zoom", 3}, {"[esc]clear", 1}, {"[tab]back", 0}}
+	insightsHints  = []hint{{"[i]graph", 0}, {"[h]elp", 0}, {"[a]uthor", 3}, {"[b]ranch", 3}, {"[t]ag", 3}, {"[r]ange", 4}, {"[c]lear", 1}, {"[q]", 0}}
+	searchHints    = []hint{{"[enter]search", 0}, {"[esc]cancel", 0}}
+)
+
+// footerLine lays out left and the hints on one line of the given width.
+// Hints drop by priority until they fit, then left is cut.
+func footerLine(left string, hints []hint, width int) string {
+	hints = slices.Clone(hints)
+	join := func() string {
+		parts := make([]string, len(hints))
+		for i, h := range hints {
+			parts[i] = h.text
+		}
+		return strings.Join(parts, " ")
 	}
-
-	// Build footer with spacing
-	left := commitStats
-	right := keys
-
-	spacing := max(m.width-len(left)-len(right), 2)
-
+	right := join()
+	for lipgloss.Width(left)+2+lipgloss.Width(right) > width {
+		worst := -1
+		for i, h := range hints {
+			if h.drop > 0 && (worst < 0 || h.drop >= hints[worst].drop) {
+				worst = i
+			}
+		}
+		if worst < 0 {
+			break
+		}
+		hints = slices.Delete(hints, worst, worst+1)
+		right = join()
+	}
+	left = text.TruncateAnsi(left, max(width-lipgloss.Width(right)-2, 0))
+	spacing := max(width-lipgloss.Width(left)-lipgloss.Width(right), 1)
 	return FooterStyle.Render(left + strings.Repeat(" ", spacing) + right)
 }
 
-func (m Model) renderFooter() string {
-	// Search input mode - show search box in footer
-	if m.SearchInputMode() {
-		left := "Search: " + m.SearchInputView()
-		right := "[Enter] [Esc]"
-
-		spacing := max(m.width-len("Search: ")-40-len(right), 2) // textinput width is 40
-
-		return FooterStyle.Render(left + strings.Repeat(" ", spacing) + right)
+func (m Model) renderInsightsFooter() string {
+	if m.HistogramFocused() {
+		return footerLine(m.histogram.Status(), histogramHints, m.width)
 	}
+	return footerLine(m.footerStatus(), insightsHints, m.width)
+}
 
-	// Watch status indicator
+func (m Model) renderFooter() string {
+	switch {
+	case m.SearchInputMode():
+		return footerLine("Search: "+m.SearchInputView(), searchHints, m.width)
+	case m.HistogramFocused():
+		return footerLine(m.histogram.Status(), histogramHints, m.width)
+	case m.SearchActive() && m.SearchMatchCount() > 0:
+		return footerLine(m.footerStatus(), matchHints, m.width)
+	default:
+		return footerLine(m.footerStatus(), graphHints, m.width)
+	}
+}
+
+// footerStatus is the left side of the footer: watch indicator, commit count
+// and every active filter, so the graph and insights views report the same
+// state.
+func (m Model) footerStatus() string {
 	watchStatus := "○"
 	if m.watching {
 		watchStatus = "●"
 	}
+	parts := []string{fmt.Sprintf("%s %d/%d commits", watchStatus, m.FilteredCommitCount(), m.TotalCommitCount())}
 
-	// Commit stats
-	filtered := m.FilteredCommitCount()
-	total := m.TotalCommitCount()
-	commitStats := fmt.Sprintf("%d/%d commits", filtered, total)
-
-	// Filter stats
-	var filterParts []string
-
-	// Branch filter status
 	if m.BranchFilterActive() {
-		branchFiltered := m.FilteredBranchCount()
-		branchTotal := m.TotalBranchCount()
-		filterParts = append(filterParts, fmt.Sprintf("branch:%d/%d", branchFiltered, branchTotal))
+		parts = append(parts, fmt.Sprintf("branch:%d/%d", m.FilteredBranchCount(), m.TotalBranchCount()))
 	}
-
-	// Author filter status
 	if m.AuthorFilterActive() {
-		authorFiltered := m.FilteredAuthorCount()
-		authorTotal := m.TotalAuthorCount()
-		filterParts = append(filterParts, fmt.Sprintf("author:%d/%d", authorFiltered, authorTotal))
+		parts = append(parts, fmt.Sprintf("author:%d/%d", m.FilteredAuthorCount(), m.TotalAuthorCount()))
 	}
-
-	// Tag filter status
 	if m.TagFilterActive() {
-		tagFiltered := m.FilteredTagCount()
-		tagTotal := m.TotalTagCount()
-		filterParts = append(filterParts, fmt.Sprintf("tag:%d/%d", tagFiltered, tagTotal))
+		parts = append(parts, fmt.Sprintf("tag:%d/%d", m.FilteredTagCount(), m.TotalTagCount()))
 	}
-
-	// Author highlight status
 	if m.AuthorHighlightActive() {
-		filterParts = append(filterParts, fmt.Sprintf("highlight:%s", m.HighlightedAuthorName()))
+		parts = append(parts, "highlight:"+m.HighlightedAuthorName())
 	}
-
-	// Time filter status
 	if m.TimeFilterActive() {
-		filterParts = append(filterParts, m.TimeFilterRange())
+		parts = append(parts, m.TimeFilterRange())
 	}
-
-	// Search status
+	if status := m.histogram.Status(); status != "" {
+		parts = append(parts, status)
+	}
 	if m.SearchActive() {
-		matchCount := m.SearchMatchCount()
-		if matchCount > 0 {
-			filterParts = append(filterParts, fmt.Sprintf("match %d/%d \"%s\"",
-				m.SearchCurrentMatch(), matchCount, m.SearchQuery()))
+		if n := m.SearchMatchCount(); n > 0 {
+			parts = append(parts, fmt.Sprintf("match %d/%d %q", m.SearchCurrentMatch(), n, m.SearchQuery()))
 		} else {
-			filterParts = append(filterParts, fmt.Sprintf("no matches \"%s\"", m.SearchQuery()))
+			parts = append(parts, fmt.Sprintf("no matches %q", m.SearchQuery()))
 		}
 	}
-
-	filterStats := ""
-	if len(filterParts) > 0 {
-		filterStats = "  " + strings.Join(filterParts, " ")
-	}
-
-	// Condensed keybindings - context-sensitive
-	var keys string
-	if m.HistogramFocused() {
-		keys = "[←→]nav [+/-]zoom [[]start []]end [enter]apply [esc]back"
-	} else if m.SearchActive() && m.SearchMatchCount() > 0 {
-		keys = "[n]ext [N]prev [t]ime [c]lear [q]"
-	} else {
-		keys = "[i]nsights [h]elp [/]search [a]uthor [b]ranch [t]ag [r]ange [c]lear [q]"
-	}
-
-	// Build footer with spacing
-	left := fmt.Sprintf("%s %s%s", watchStatus, commitStats, filterStats)
-	right := keys
-
-	spacing := max(m.width-len(left)-len(right), 2)
-
-	return FooterStyle.Render(left + strings.Repeat(" ", spacing) + right)
+	return strings.Join(parts, "  ")
 }
