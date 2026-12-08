@@ -141,7 +141,7 @@ func (f TagFilter) View() string {
 		lines = append(lines, HintStyle.Render("[Esc] Close"))
 
 		content := strings.Join(lines, "\n")
-		innerWidth := max(f.width-6, 30)
+		innerWidth := overlayWidth(f.width)
 		return lipgloss.Place(
 			f.width, f.height,
 			lipgloss.Center, lipgloss.Center,
@@ -186,7 +186,7 @@ func (f TagFilter) View() string {
 	content := strings.Join(lines, "\n")
 
 	// Calculate inner dimensions
-	innerWidth := max(f.width-6, 30)
+	innerWidth := overlayWidth(f.width)
 
 	return lipgloss.Place(
 		f.width, f.height,

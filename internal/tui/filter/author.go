@@ -206,7 +206,7 @@ func (f AuthorFilter) View() string {
 	content := strings.Join(lines, "\n")
 
 	// Calculate inner dimensions
-	innerWidth := max(f.width-6, 30)
+	innerWidth := overlayWidth(f.width)
 
 	return lipgloss.Place(
 		f.width, f.height,

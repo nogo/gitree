@@ -192,7 +192,7 @@ func (h AuthorHighlight) View() string {
 
 	content := strings.Join(lines, "\n")
 
-	innerWidth := max(h.width-6, 30)
+	innerWidth := overlayWidth(h.width)
 
 	return lipgloss.Place(
 		h.width, h.height,
