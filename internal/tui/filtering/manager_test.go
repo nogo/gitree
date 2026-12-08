@@ -69,7 +69,6 @@ func TestApplyFilters_Branch(t *testing.T) {
 		{"merge commit pulls in both parents' history", []string{"main"}, []string{"m4", "f3", "m2", "m1"}},
 		{"side branch reaches only its own ancestors", []string{"hotfix"}, []string{"h6", "m1"}},
 		{"several branches are a union in history order", []string{"feature", "hotfix"}, []string{"f5", "h6", "f3", "m1"}},
-		{"no branch selected shows nothing", nil, []string{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,6 +81,16 @@ func TestApplyFilters_Branch(t *testing.T) {
 			}
 			assertResult(t, m.ApplyFilters(), tc.want, true)
 		})
+	}
+}
+
+func TestApplyFilters_NoBranchCheckedMeansNoFilter(t *testing.T) {
+	m := New(testRepo())
+	m.SetBranchFilter("main")
+	m.BranchFilter().SetSelected("main", false)
+	assertResult(t, m.ApplyFilters(), allHashes, false)
+	if m.BranchFilterActive() {
+		t.Error("branch filter active with nothing checked")
 	}
 }
 

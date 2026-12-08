@@ -88,8 +88,8 @@ func TestOverlay_SwallowsKeysMeantForTheList(t *testing.T) {
 }
 
 func TestBranchOverlay_EnterAppliesSelection(t *testing.T) {
-	// Cursor starts on "main"; space deselects it, leaving only "dev" → a1.
-	m := send(newTestModel(), key("b"), key(" "), key("enter"))
+	// Nothing is checked on open; j moves to "dev", space checks it → only a1.
+	m := send(newTestModel(), key("b"), key("j"), key(" "), key("enter"))
 	if got := m.list.CommitCount(); got != 1 {
 		t.Errorf("commits shown = %d, want 1", got)
 	}

@@ -132,7 +132,7 @@ func (f TagFilter) Update(msg tea.Msg) (TagFilter, tea.Cmd, bool, bool) {
 func (f TagFilter) View() string {
 	var lines []string
 	lines = append(lines, TitleStyle.Render("Filter tags"))
-	lines = append(lines, HintStyle.Render("space=toggle  a=all  n=none"))
+	lines = append(lines, HintStyle.Render("space=toggle  a=all  n=none  (none checked = no filter)"))
 	lines = append(lines, "")
 
 	if len(f.tags) == 0 {

@@ -128,12 +128,12 @@ func (m *Manager) TagFilter() *filter.TagFilter {
 
 // BranchFilterActive returns whether a branch filter is applied
 func (m *Manager) BranchFilterActive() bool {
-	return !m.branchFilter.AllSelected()
+	return m.branchFilter.HasSelection()
 }
 
 // AuthorFilterActive returns whether an author filter is applied
 func (m *Manager) AuthorFilterActive() bool {
-	return !m.authorFilter.AllSelected()
+	return m.authorFilter.HasSelection()
 }
 
 // TagFilterActive returns whether a tag filter is applied
@@ -185,7 +185,7 @@ func (m *Manager) TotalTagCount() int {
 }
 
 // SetBranchFilter selects only branches matching the given name (partial match).
-// If no match is found, keeps all branches selected (default).
+// If no match is found, the filter stays off.
 func (m *Manager) SetBranchFilter(name string) {
 	name = strings.ToLower(name)
 	bf := &m.branchFilter
@@ -200,7 +200,7 @@ func (m *Manager) SetBranchFilter(name string) {
 	}
 
 	if !hasMatch {
-		return // Keep default (all selected)
+		return // filter stays off
 	}
 
 	// Deselect all, then select matching
@@ -215,11 +215,11 @@ func (m *Manager) SetBranchFilter(name string) {
 }
 
 // SetAuthorFilter selects only authors matching the given name (partial match).
-// If no match is found, keeps all authors selected (default).
+// If no match is found, the filter stays off.
 func (m *Manager) SetAuthorFilter(name string) {
 	af := &m.authorFilter
 	if !af.HasMatching(name) {
-		return // Keep default (all selected)
+		return // filter stays off
 	}
 	af.SelectNone()
 	af.SelectMatching(name)

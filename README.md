@@ -179,7 +179,7 @@ gitree --check-update          # check for a newer release
 | `i` | Toggle insights |
 | `h` | Help |
 
-In a filter list: `Space` toggles an entry, `a` selects all, `n` selects none, `Enter` applies, `Esc` cancels.
+In a filter list: `Space` toggles an entry, `a` selects all, `n` selects none, `Enter` applies, `Esc` cancels. Nothing checked means no filter.
 
 ### Timeline
 

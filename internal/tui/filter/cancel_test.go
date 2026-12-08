@@ -82,10 +82,12 @@ func TestOverlay_EnterKeepsToggle(t *testing.T) {
 
 func TestBranchOverlay_EscAfterReloadDoesNotRestoreDeletedBranch(t *testing.T) {
 	f := NewBranchFilter([]domain.Branch{{Name: "main"}, {Name: "gone"}})
+	f.SetSelected("main", true)
+	f.SetSelected("gone", true)
 	f.Open(80, 40)
 	f.UpdateBranches([]domain.Branch{{Name: "main"}, {Name: "new"}})
 	f, _, _, _ = f.Update(keyEsc)
-	if got, want := sorted(f.SelectedBranches()), []string{"main", "new"}; !reflect.DeepEqual(got, want) {
+	if got, want := sorted(f.SelectedBranches()), []string{"main"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("selection after Esc = %v, want %v", got, want)
 	}
 }

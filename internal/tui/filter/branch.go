@@ -23,7 +23,7 @@ type BranchFilter struct {
 func NewBranchFilter(branches []domain.Branch) BranchFilter {
 	selected := make(map[string]bool)
 	for _, b := range branches {
-		selected[b.Name] = true // All visible by default
+		selected[b.Name] = false // nothing checked = no filter
 	}
 	return BranchFilter{
 		branches: branches,
@@ -117,7 +117,7 @@ func (f BranchFilter) Update(msg tea.Msg) (BranchFilter, tea.Cmd, bool, bool) {
 func (f BranchFilter) View() string {
 	var lines []string
 	lines = append(lines, TitleStyle.Render("Filter branches"))
-	lines = append(lines, HintStyle.Render("space=toggle  a=all  n=none"))
+	lines = append(lines, HintStyle.Render("space=toggle  a=all  n=none  (none checked = no filter)"))
 	lines = append(lines, "")
 
 	maxVisible := f.maxVisibleItems()
@@ -181,19 +181,21 @@ func (f BranchFilter) SelectedBranches() []string {
 	return result
 }
 
-func (f BranchFilter) AllSelected() bool {
+// HasSelection reports whether any branch is checked. Nothing checked means
+// no branch filter, the same rule as the tag filter.
+func (f BranchFilter) HasSelection() bool {
 	for _, visible := range f.selected {
-		if !visible {
-			return false
+		if visible {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
-// Reset resets the filter to show all branches
+// Reset unchecks every branch, which turns the filter off
 func (f *BranchFilter) Reset() {
 	for name := range f.selected {
-		f.selected[name] = true
+		f.selected[name] = false
 	}
 }
 
@@ -205,10 +207,10 @@ func (f *BranchFilter) SetSelected(name string, selected bool) {
 // UpdateBranches updates the branch list (e.g., after repo refresh)
 func (f *BranchFilter) UpdateBranches(branches []domain.Branch) {
 	f.branches = branches
-	// Add any new branches as selected
+	// New branches start unchecked, so an active filter stays as narrow as it was
 	for _, b := range branches {
 		if _, exists := f.selected[b.Name]; !exists {
-			f.selected[b.Name] = true
+			f.selected[b.Name] = false
 		}
 	}
 	// Remove branches that no longer exist

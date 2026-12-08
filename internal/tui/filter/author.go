@@ -62,7 +62,7 @@ func NewAuthorFilter(commits []domain.Commit) AuthorFilter {
 	// Initialize selected map
 	selected := make(map[string]bool)
 	for _, a := range authors {
-		selected[a.Name] = true
+		selected[a.Name] = false // nothing checked = no filter
 	}
 
 	return AuthorFilter{
@@ -162,7 +162,7 @@ func (f AuthorFilter) Update(msg tea.Msg) (AuthorFilter, tea.Cmd, bool, bool) {
 func (f AuthorFilter) View() string {
 	var lines []string
 	lines = append(lines, TitleStyle.Render("Filter authors"))
-	lines = append(lines, HintStyle.Render("space=toggle  a=all  n=none"))
+	lines = append(lines, HintStyle.Render("space=toggle  a=all  n=none  (none checked = no filter)"))
 	lines = append(lines, "")
 
 	maxVisible := f.maxVisibleItems()
@@ -225,19 +225,21 @@ func (f AuthorFilter) SelectedEmails() []string {
 	return result
 }
 
-func (f AuthorFilter) AllSelected() bool {
+// HasSelection reports whether any author is checked. Nothing checked means
+// no author filter, the same rule as the tag filter.
+func (f AuthorFilter) HasSelection() bool {
 	for _, selected := range f.selected {
-		if !selected {
-			return false
+		if selected {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
-// Reset resets the filter to show all authors
+// Reset unchecks every author, which turns the filter off
 func (f *AuthorFilter) Reset() {
 	for name := range f.selected {
-		f.selected[name] = true
+		f.selected[name] = false
 	}
 }
 
@@ -275,10 +277,10 @@ func (f *AuthorFilter) UpdateAuthors(commits []domain.Commit) {
 
 	f.authors = authors
 
-	// Add any new authors as selected
+	// New authors start unchecked, so an active filter stays as narrow as it was
 	for _, a := range authors {
 		if _, exists := f.selected[a.Name]; !exists {
-			f.selected[a.Name] = true
+			f.selected[a.Name] = false
 		}
 	}
 
