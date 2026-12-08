@@ -15,12 +15,9 @@ type Manager struct {
 	authorHighlight filter.AuthorHighlight
 	tagFilter       filter.TagFilter
 
-	branchFilterActive bool
-	authorFilterActive bool
-	tagFilterActive    bool
-	timeFilterActive   bool
-	timeFilterStart    time.Time
-	timeFilterEnd      time.Time
+	timeFilterActive bool
+	timeFilterStart  time.Time
+	timeFilterEnd    time.Time
 
 	repo *domain.Repository
 }
@@ -56,19 +53,19 @@ func (m *Manager) ApplyFilters() Result {
 	filtered := m.repo.Commits
 
 	// Apply branch filter
-	if !m.branchFilter.AllSelected() {
+	if m.BranchFilterActive() {
 		selectedBranches := m.branchFilter.SelectedBranches()
 		filtered = m.filterCommitsByBranch(filtered, selectedBranches)
 	}
 
 	// Apply tag filter (if any tags selected)
-	if m.tagFilter.HasSelection() {
+	if m.TagFilterActive() {
 		selectedTags := m.tagFilter.SelectedTags()
 		filtered = m.filterCommitsByTag(filtered, selectedTags)
 	}
 
 	// Apply author filter
-	if !m.authorFilter.AllSelected() {
+	if m.AuthorFilterActive() {
 		selectedEmails := m.authorFilter.SelectedEmails()
 		filtered = m.filterCommitsByAuthor(filtered, selectedEmails)
 	}
@@ -104,19 +101,9 @@ func (m *Manager) Reset() {
 	m.authorFilter.Reset()
 	m.authorHighlight.Reset()
 	m.tagFilter.Reset()
-	m.branchFilterActive = false
-	m.authorFilterActive = false
-	m.tagFilterActive = false
 	m.timeFilterActive = false
 	m.timeFilterStart = time.Time{}
 	m.timeFilterEnd = time.Time{}
-}
-
-// UpdateFilterActive updates filter active state based on selection
-func (m *Manager) UpdateFilterActive() {
-	m.branchFilterActive = !m.branchFilter.AllSelected()
-	m.authorFilterActive = !m.authorFilter.AllSelected()
-	m.tagFilterActive = m.tagFilter.HasSelection()
 }
 
 // BranchFilter returns a pointer to the branch filter for UI updates
@@ -141,17 +128,17 @@ func (m *Manager) TagFilter() *filter.TagFilter {
 
 // BranchFilterActive returns whether a branch filter is applied
 func (m *Manager) BranchFilterActive() bool {
-	return m.branchFilterActive
+	return !m.branchFilter.AllSelected()
 }
 
 // AuthorFilterActive returns whether an author filter is applied
 func (m *Manager) AuthorFilterActive() bool {
-	return m.authorFilterActive
+	return !m.authorFilter.AllSelected()
 }
 
 // TagFilterActive returns whether a tag filter is applied
 func (m *Manager) TagFilterActive() bool {
-	return m.tagFilterActive
+	return m.tagFilter.HasSelection()
 }
 
 // TimeFilterActive returns whether a time filter is applied

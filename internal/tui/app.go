@@ -152,7 +152,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			var done, cancelled bool
 			*bf, _, done, cancelled = bf.Update(keyMsg)
 			if done {
-				cmd := m.applyFilter()
+				cmd := m.applyAllFilters()
 				m.showBranchFilter = false
 				return m, cmd
 			}
@@ -171,7 +171,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			var done, cancelled bool
 			*af, _, done, cancelled = af.Update(keyMsg)
 			if done {
-				cmd := m.applyFilter()
+				cmd := m.applyAllFilters()
 				m.showAuthorFilter = false
 				return m, cmd
 			}
@@ -208,7 +208,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			var done, cancelled bool
 			*tf, _, done, cancelled = tf.Update(keyMsg)
 			if done {
-				cmd := m.applyFilter()
+				cmd := m.applyAllFilters()
 				m.showTagFilter = false
 				return m, cmd
 			}
@@ -502,11 +502,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.list, cmd = m.list.Update(msg)
 	return m, cmd
-}
-
-func (m *Model) applyFilter() tea.Cmd {
-	m.filters.UpdateFilterActive()
-	return m.applyAllFilters()
 }
 
 func (m *Model) applyHighlight() {
@@ -850,7 +845,6 @@ func (m *Model) ApplyInitialFilters(branch, author, tag string) {
 	}
 
 	if needsApply {
-		m.filters.UpdateFilterActive()
 		result := m.filters.ApplyFilters()
 		if result.IsFiltered {
 			m.list.SetFilteredCommits(result.Commits, m.repo)

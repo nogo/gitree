@@ -127,19 +127,16 @@ func TestSetBranchFilter_MatchesPartialNameCaseInsensitively(t *testing.T) {
 	assertResult(t, m.ApplyFilters(), []string{"h6", "m1"}, true)
 }
 
-// Pins today's behaviour: the *FilterActive flags lag the selection until
-// UpdateFilterActive runs; ApplyFilters reads the selection directly.
-func TestFilterActive_FollowsSelectionOnlyAfterUpdateFilterActive(t *testing.T) {
+func TestFilterActive_FollowsSelection(t *testing.T) {
 	m := New(testRepo())
+	if m.BranchFilterActive() || m.AuthorFilterActive() || m.TagFilterActive() {
+		t.Fatal("a filter is active on a fresh manager")
+	}
 	m.SetBranchFilter("main")
 	m.SetAuthorFilter("bob")
 	m.SetTagFilter("v1.0")
-	if m.BranchFilterActive() || m.AuthorFilterActive() || m.TagFilterActive() {
-		t.Fatal("flags set before UpdateFilterActive")
-	}
-	m.UpdateFilterActive()
 	if !m.BranchFilterActive() || !m.AuthorFilterActive() || !m.TagFilterActive() {
-		t.Fatal("flags not set after UpdateFilterActive")
+		t.Fatal("a filter with a narrowed selection reports inactive")
 	}
 }
 
@@ -149,7 +146,6 @@ func TestReset_ClearsEveryFilter(t *testing.T) {
 	m.SetAuthorFilter("bob")
 	m.SetTagFilter("v1.0")
 	m.SetTimeFilter(time.Time{}, time.Now(), true)
-	m.UpdateFilterActive()
 
 	m.Reset()
 
