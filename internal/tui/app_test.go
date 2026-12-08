@@ -104,3 +104,40 @@ func TestHighlightOverlay_EnterHighlightsAuthor(t *testing.T) {
 		t.Error("overlay still open after enter")
 	}
 }
+
+// A modal state (overlay, search input, histogram focus) takes user input,
+// but app messages must still arrive: a dropped RepoChangedMsg stops the
+// watcher for the rest of the session.
+func TestModalState_RepoChangeStillReloadsAndRearmsWatcher(t *testing.T) {
+	modes := map[string][]tea.Msg{
+		"overlay":         {key("b")},
+		"search input":    {key("/")},
+		"histogram focus": {tea.KeyMsg{Type: tea.KeyTab}},
+	}
+	for name, enter := range modes {
+		t.Run(name, func(t *testing.T) {
+			m := send(newTestModel(), enter...)
+			if m.overlay == noOverlay && !m.search.IsInputMode() && !m.histogram.IsFocused() {
+				t.Fatal("setup did not enter the modal state")
+			}
+			if _, cmd := m.Update(RepoChangedMsg{}); cmd == nil {
+				t.Error("RepoChangedMsg returned no command; watcher is not re-armed")
+			}
+		})
+	}
+}
+
+func TestOverlay_ResizeReachesTheModel(t *testing.T) {
+	m := send(newTestModel(), key("b"), tea.WindowSizeMsg{Width: 90, Height: 30})
+	if m.width != 90 || m.height != 30 {
+		t.Errorf("size = %dx%d, want 90x30", m.width, m.height)
+	}
+}
+
+func TestOverlay_MouseDoesNotScrollTheListBehind(t *testing.T) {
+	m := send(newTestModel(), key("b"),
+		tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress, Type: tea.MouseWheelDown})
+	if c := m.list.SelectedCommit(); c == nil || c.Hash != "b2" {
+		t.Errorf("selected commit moved behind the overlay: %v", c)
+	}
+}

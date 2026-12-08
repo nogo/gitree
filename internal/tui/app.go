@@ -142,11 +142,18 @@ func (m Model) loadExpandedFiles() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// A modal state takes all user input. Other messages (repo changes,
+	// loads, resizes) fall through: dropping RepoChangedMsg would stop the
+	// watcher for the rest of the session.
+	modal := m.overlay != noOverlay || m.search.IsInputMode() || m.histogram.IsFocused()
+	if _, isMouse := msg.(tea.MouseMsg); isMouse && modal {
+		return m, nil
+	}
+
 	if m.overlay != noOverlay {
 		if keyMsg, ok := msg.(tea.KeyMsg); ok {
 			return m.updateOverlay(keyMsg)
 		}
-		return m, nil
 	}
 
 	// Handle search input mode
@@ -163,7 +170,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, cmd
 		}
-		return m, nil
 	}
 
 	// Handle histogram focus mode
@@ -186,7 +192,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
-		return m, nil
 	}
 
 	switch msg := msg.(type) {

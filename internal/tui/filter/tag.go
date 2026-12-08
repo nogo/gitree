@@ -120,8 +120,11 @@ func (f TagFilter) Update(msg tea.Msg) (TagFilter, tea.Cmd, bool, bool) {
 		case "enter":
 			return f, nil, true, false // Done, apply filter
 		case "esc":
-			if f.onOpen != nil {
-				f.selected = f.onOpen
+			// Only entries that still exist: a reload may have changed the list.
+			for key := range f.selected {
+				if was, ok := f.onOpen[key]; ok {
+					f.selected[key] = was
+				}
 			}
 			return f, nil, false, true // Cancelled
 		}
