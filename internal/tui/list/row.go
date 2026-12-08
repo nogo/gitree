@@ -58,8 +58,10 @@ func (r Row) Render(layout RowLayout, style RowStyle) string {
 	b.WriteString(author)
 	b.WriteString("  ")
 	b.WriteString(date)
-	b.WriteString("  ")
-	b.WriteString(hash)
+	if layout.Hash > 0 {
+		b.WriteString("  ")
+		b.WriteString(hash)
+	}
 
 	row := b.String()
 

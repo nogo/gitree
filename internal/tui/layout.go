@@ -71,8 +71,10 @@ func (m Model) renderColumnHeaders() string {
 	b.WriteString(text.FitLeft("Author", layout.Author))
 	b.WriteString("  ")
 	b.WriteString(text.FitLeft("Date", layout.Date))
-	b.WriteString("  ")
-	b.WriteString(text.FitLeft("Hash", layout.Hash))
+	if layout.Hash > 0 {
+		b.WriteString("  ")
+		b.WriteString(text.FitLeft("Hash", layout.Hash))
+	}
 
 	return ColumnHeaderStyle.Render(b.String())
 }

@@ -21,8 +21,10 @@ const (
 	ColHash       = 7
 	MaxGraphWidth = 40 // cap graph to prevent overflow with many branches
 
-	// Separators: space after graph(1), after message(2), after author(2), after date(2)
-	colSeparators = 7
+	// Below NarrowWidth the hash column is hidden (the expanded commit shows
+	// it) and the author column shrinks, so the message keeps room to read.
+	NarrowWidth     = 90
+	ColAuthorNarrow = 8
 
 	// Minimum message width
 	minMessageWidth = 20
@@ -31,51 +33,40 @@ const (
 // NewRowLayout calculates column widths based on terminal width and graph lanes.
 // This should be called once per render pass, not per row.
 func NewRowLayout(termWidth, graphLanes int) RowLayout {
-	// Graph width: 2 chars per lane, capped
-	graphWidth := max(min(graphLanes*2, MaxGraphWidth), 2)
-
-	// Fixed columns total (excluding message)
-	fixedWidth := ColCursor + graphWidth + ColAuthor + ColDate + ColHash + colSeparators
-
-	// Message gets remaining space
-	msgWidth := max(termWidth-fixedWidth, minMessageWidth)
-
-	return RowLayout{
-		Cursor:  ColCursor,
-		Graph:   graphWidth,
-		Message: msgWidth,
-		Author:  ColAuthor,
-		Date:    ColDate,
-		Hash:    ColHash,
-	}
+	return NewRowLayoutWithGraph(termWidth, graphLanes*2)
 }
 
 // NewRowLayoutWithGraph creates a layout with a specific graph width.
 // Used for dynamic viewport-based graph sizing.
 func NewRowLayoutWithGraph(termWidth, graphWidth int) RowLayout {
-	if graphWidth > MaxGraphWidth {
-		graphWidth = MaxGraphWidth
+	l := RowLayout{
+		Cursor: ColCursor,
+		Graph:  min(max(graphWidth, 2), MaxGraphWidth),
+		Author: ColAuthor,
+		Date:   ColDate,
+		Hash:   ColHash,
 	}
-	if graphWidth < 2 {
-		graphWidth = 2
+	if termWidth < NarrowWidth {
+		l.Author = ColAuthorNarrow
+		l.Hash = 0
 	}
+	l.Message = max(termWidth-l.fixedWidth(), minMessageWidth)
+	return l
+}
 
-	fixedWidth := ColCursor + graphWidth + ColAuthor + ColDate + ColHash + colSeparators
-	msgWidth := max(termWidth-fixedWidth, minMessageWidth)
-
-	return RowLayout{
-		Cursor:  ColCursor,
-		Graph:   graphWidth,
-		Message: msgWidth,
-		Author:  ColAuthor,
-		Date:    ColDate,
-		Hash:    ColHash,
+// fixedWidth is the width of every column but the message, with separators:
+// one space after the graph, two before author, date and (if shown) hash.
+func (l RowLayout) fixedWidth() int {
+	w := l.Cursor + l.Graph + 1 + 2 + l.Author + 2 + l.Date
+	if l.Hash > 0 {
+		w += 2 + l.Hash
 	}
+	return w
 }
 
 // TotalWidth returns the total row width
 func (l RowLayout) TotalWidth() int {
-	return l.Cursor + l.Graph + 1 + l.Message + 2 + l.Author + 2 + l.Date + 2 + l.Hash
+	return l.fixedWidth() + l.Message
 }
 
 // GraphMaxLanes returns the max lanes that fit in the graph column
