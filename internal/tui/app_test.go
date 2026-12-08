@@ -23,6 +23,9 @@ func (nopReader) LoadFileChanges(string, string) ([]domain.FileChange, error) {
 func (nopReader) LoadFileChangesFor(string, []string) (map[string][]domain.FileChange, error) {
 	return nil, nil
 }
+func (nopReader) LoadTreeSummary(string) (domain.TreeSummary, error) {
+	return domain.TreeSummary{}, nil
+}
 
 func newTestModel() Model {
 	day := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -338,5 +341,34 @@ func TestLiveFilter_UnreadableLineKeepsTheLastResult(t *testing.T) {
 	m = liveTick(t, m)
 	if got := m.list.CommitCount(); got != 1 {
 		t.Errorf("commits = %d, want the #dev result kept", got)
+	}
+}
+
+func TestInsights_NumberKeysSwitchPages(t *testing.T) {
+	m := send(newTestModel(), key("i"))
+	m = send(m, m.loadRepoInsights()(), m.loadInsights(m.insightsSeq)())
+	tests := []struct{ key, want string }{
+		{"1", "Repository"},
+		{"2", "Top Authors"},
+		{"3", "Contributors per quarter"},
+		{"4", "Branches vs main"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.key, func(t *testing.T) {
+			m = send(m, key(tc.key))
+			if view := text.Strip(m.View()); !strings.Contains(view, tc.want) {
+				t.Errorf("page %s: missing %q in\n%s", tc.key, tc.want, view)
+			}
+		})
+	}
+}
+
+func TestInsights_RepoDataForAnOlderLoadIsDropped(t *testing.T) {
+	m := send(newTestModel(), key("i"), key("1"))
+	stale := m.loadRepoInsights()()
+	m = send(m, RepoLoadedMsg{Repo: &domain.Repository{}})
+	m = send(m, stale)
+	if view := text.Strip(m.View()); strings.Contains(view, "Age ") {
+		t.Errorf("an older repository's overview was shown:\n%s", view)
 	}
 }

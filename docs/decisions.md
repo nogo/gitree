@@ -27,6 +27,16 @@ Settled choices and why. Change one only on purpose, and change it here.
 - **One colour scheme for queries** in the query line, the footer and the result panel: qualifier dim, value bright, a hiding `-qualifier` red, search text in the pink of the match marks.
 - **A result list under the graph.** It shows the matches around the current one, so the next target is visible before jumping, on large repositories where it is thousands of rows away. It doesn't take focus: `j` / `k` stay on the graph.
 
+## Insights
+
+- **Pages on `1`–`4`: Overview, Activity, People, Branches.** One screen can't hold them all; the tab line names the keys, so the footer doesn't have to.
+- **Activity and People follow the query; Overview and Branches don't.** "Is this branch merged" has one answer per repository. The repository-wide pages are computed once per load, not per keystroke.
+- **Cheap only: no diffs beyond the 200 newest commits.** Branch health, releases, contributor flow, rhythm and areas come from the loaded commits; the overview reads the tree at HEAD without file contents.
+- **The base branch is `main`, then `master`, then the checked-out branch;** of a local branch and its `origin/` twin, the newer head, so a stale local `main` doesn't make every remote branch look far ahead.
+- **Stale means 90 days without a commit before the repository's newest commit,** not before today, so an old clone doesn't mark every branch stale. Ages shown are from today.
+- **Releases compare a tag with the newest tag in its own history,** like `git describe`, so a patch tag on a release branch counts its own commits.
+- **An area is the subject prefix before `: `,** the scope for `type(scope):`, and the type for a bare `fix:`.
+
 ## Timeline
 
 - **The timeline picks visually, the query holds the range.** `[` / `]` write `date:…` as whole days into the query; a typed `date:` highlights the bars it overlaps. The footer shows the exact days, not the coarser bars.

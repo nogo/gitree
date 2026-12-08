@@ -94,7 +94,7 @@ The histogram shows when work happened. `Tab` focuses it, `[` and `]` set the st
 - Suggestions follow what you type; `Tab` takes one. `a`, `b` and `t` open the line with that qualifier started.
 - To drop one filter, delete its word (`Ctrl+W`). `c` clears everything, `Esc` closes only the search.
 - `A` keeps everyone but dims all commits except one author's.
-- `i` opens insights: top authors, most-changed files, and an activity heatmap for the commits in view.
+- `i` opens insights, four pages on `1`–`4`. **Overview**: age, size, languages and top-level directories at HEAD, README and CODEOWNERS. **Activity**: top authors, most-changed files, a heatmap. **People**: contributors joining and leaving per quarter, a weekday × hour rhythm, and the `area:` prefixes of commit subjects. **Branches**: each branch ahead of and behind `main`, merged or stale, and the commits per release tag. Activity and People follow the query; Overview and Branches describe the whole repository.
 
 **What ships next.** `#main -#release-1.30` shows the commits on `main` that the release branch doesn't have yet, the same set as `git log main ^release-1.30`. Swap the branches to see what was fixed only on the release.
 
@@ -104,7 +104,7 @@ The histogram shows when work happened. `Tab` focuses it, `[` and `]` set the st
 - **One walk over all refs.** On load, gitree walks the history of every branch, remote and tag once — O(commits).
 - **Live updates.** [fsnotify](https://github.com/fsnotify/fsnotify) watches `.git`, `HEAD` and the refs. A commit, checkout or fetch in another terminal reloads the view after a 100 ms debounce.
 - **Fast on big repositories.** Only the visible rows render, so a keypress costs the same on 100 commits as on 100,000. Git I/O runs off the UI thread. Numbers in [BENCHMARKS.md](BENCHMARKS.md).
-- **Insights stay cheap.** Author stats use every commit in view; file statistics read at most the 200 newest.
+- **Insights stay cheap.** Author stats use every commit in view; file statistics read at most the 200 newest. The repository-wide pages read the tree at HEAD (no file contents) and walk the history once per branch and tag shown, about 1 s on kubernetes in the background.
 
 ## Compared to other tools
 
@@ -194,6 +194,7 @@ gitree --check-update          # check for a newer release
 | `A` | Highlight one author, dim the rest |
 | `c` | Clear everything |
 | `i` | Toggle insights |
+| `1`–`4` | Insights page |
 | `?` | Help |
 
 In the query line: `Tab` takes the suggestion, `↑` / `↓` pick one (`PgUp` / `PgDn` scroll a long list), `Ctrl+W` deletes the last word, `Ctrl+U` clears the line, `Enter` applies, `Esc` cancels.

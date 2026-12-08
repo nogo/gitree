@@ -3,6 +3,7 @@ package tui
 import (
 	"github.com/nogo/gitree/internal/domain"
 	"github.com/nogo/gitree/internal/tui/filtering"
+	"github.com/nogo/gitree/internal/tui/insights"
 	"github.com/nogo/gitree/internal/tui/query"
 )
 
@@ -35,6 +36,12 @@ type InsightsLoadedMsg struct {
 	Seq         int // which load this is; only the newest is shown
 	Commits     []*domain.Commit
 	FileChanges map[string][]domain.FileChange
+}
+
+// RepoInsightsLoadedMsg carries the repository-wide insights for Repo.
+type RepoInsightsLoadedMsg struct {
+	Repo *domain.Repository // the load it was computed from; an older one is dropped
+	Data insights.RepoData
 }
 
 // SpinnerTickMsg triggers spinner animation update

@@ -58,6 +58,9 @@ type Model struct {
 	showInsights    bool
 	insightsLoading bool
 	insightsSeq     int // the insights load whose result is wanted
+	// The repository the repository-wide insights were last requested for;
+	// they change only on a reload, not with the query.
+	repoInsightsFor *domain.Repository
 	spinning        bool
 	// Live filtering while the query line is open: each change bumps
 	// liveSeq, and a tick or result carrying an older seq is dropped.
@@ -229,6 +232,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.insights.Recalculate(msg.Commits, msg.FileChanges)
 		return m, nil
 
+	case RepoInsightsLoadedMsg:
+		if msg.Repo == m.repo {
+			m.insights.SetRepoData(msg.Data)
+		}
+		return m, nil
+
 	case SpinnerTickMsg:
 		if m.insightsLoading || m.filtering {
 			m.spinnerFrame = (m.spinnerFrame + 1) % len(spinnerFrames)
@@ -373,6 +382,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.showInsights = !m.showInsights
 			if m.showInsights {
 				return m, m.reloadInsights()
+			}
+			return m, nil
+
+		case "1", "2", "3", "4":
+			if m.showInsights {
+				m.insights.SetPage(insights.Page(msg.String()[0] - '1'))
 			}
 			return m, nil
 
@@ -621,7 +636,22 @@ func (m *Model) install(result filtering.Result, matches []int) tea.Cmd {
 func (m *Model) reloadInsights() tea.Cmd {
 	m.insightsSeq++
 	m.insightsLoading = true
-	return tea.Batch(m.loadInsights(m.insightsSeq), m.spin())
+	cmds := []tea.Cmd{m.loadInsights(m.insightsSeq), m.spin()}
+	if m.repoInsightsFor != m.repo {
+		m.repoInsightsFor = m.repo
+		cmds = append(cmds, m.loadRepoInsights())
+	}
+	return tea.Batch(cmds...)
+}
+
+// loadRepoInsights computes the repository-wide insights: the overview with
+// the files at HEAD, branch health and releases.
+func (m Model) loadRepoInsights() tea.Cmd {
+	repo, reader, repoPath := m.repo, m.reader, m.repoPath
+	return func() tea.Msg {
+		tree, err := reader.LoadTreeSummary(repoPath)
+		return RepoInsightsLoadedMsg{Repo: repo, Data: insights.ComputeRepoData(repo, tree, err, time.Now())}
+	}
 }
 
 // loadInsights returns a command that loads insights data asynchronously
@@ -775,6 +805,7 @@ func (m Model) renderHelp() string {
   Enter       Open: commit, file diff
   Esc, q      Close the current view
   i           Insights view
+  1-4         Insights page
   ?           This help
   q           Quit (from the graph)
 

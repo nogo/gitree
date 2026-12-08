@@ -16,17 +16,7 @@ func (v InsightsView) View() string {
 		return ""
 	}
 
-	// Determine layout mode
-	isWide := v.width >= wideLayoutMinWidth
-
-	var content string
-	if isWide {
-		content = v.renderWideLayout()
-	} else {
-		content = v.renderNarrowLayout()
-	}
-
-	result := content
+	result := lipgloss.JoinVertical(lipgloss.Left, v.renderTabs(), v.renderPage())
 
 	// Force exact height to keep footer at bottom: Height pads, MaxHeight cuts
 	return lipgloss.NewStyle().
@@ -36,13 +26,21 @@ func (v InsightsView) View() string {
 		Render(result)
 }
 
+// renderActivity renders authors, files and the heatmap.
+func (v InsightsView) renderActivity(height int) string {
+	if v.width >= wideLayoutMinWidth {
+		return v.renderWideLayout(height)
+	}
+	return v.renderNarrowLayout(height)
+}
+
 // renderWideLayout renders side-by-side stats and heatmap.
-func (v InsightsView) renderWideLayout() string {
+func (v InsightsView) renderWideLayout(height int) string {
 	// Stats panel takes 40% of width, heatmap takes 60%
 	statsPanelWidth := max(v.width*40/100, 30)
 	heatmapPanelWidth := v.width - statsPanelWidth - 3 // 3 for gap " │ "
 
-	panelHeight := max(v.height, 10)
+	panelHeight := max(height, 10)
 
 	statsPanel := v.renderStatsPanel(statsPanelWidth, panelHeight)
 	heatmapPanel := v.renderHeatmapPanel(heatmapPanelWidth, panelHeight)
@@ -75,14 +73,14 @@ func (v InsightsView) renderWideLayout() string {
 }
 
 // renderNarrowLayout renders stacked stats and heatmap.
-func (v InsightsView) renderNarrowLayout() string {
+func (v InsightsView) renderNarrowLayout(height int) string {
 	panelWidth := v.width
 
 	// The heatmap needs a fixed block (title + month row + 7 weekdays); the
 	// stats take what is left, and are dropped when too little is left to
 	// show a title and one row per section.
 	const heatmapHeight = 9
-	statsHeight := v.height - heatmapHeight - 1 // 1 for the gap
+	statsHeight := height - heatmapHeight - 1 // 1 for the gap
 	heatmapPanel := v.renderHeatmapPanel(panelWidth, heatmapHeight)
 	if statsHeight < 5 {
 		return heatmapPanel
