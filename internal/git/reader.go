@@ -7,22 +7,46 @@ import (
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/storage/filesystem"
 	"github.com/go-git/go-git/v5/utils/merkletrie"
 	"github.com/nogo/gitree/internal/domain"
 )
 
 type Reader struct{}
 
+// openRepo opens the repository at path with pack files kept open across
+// object reads. go-git's default reopens the pack for every object, which was
+// ~70% of kubernetes' load time. done releases the descriptors.
+func openRepo(path string) (repo *git.Repository, done func(), err error) {
+	plain, err := git.PlainOpen(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	fsStorage, ok := plain.Storer.(*filesystem.Storage)
+	if !ok {
+		return plain, func() {}, nil
+	}
+	st := filesystem.NewStorageWithOptions(fsStorage.Filesystem(), cache.NewObjectLRUDefault(),
+		filesystem.Options{KeepDescriptors: true})
+	repo, err = git.Open(st, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return repo, func() { st.Close() }, nil
+}
+
 func NewReader() *Reader {
 	return &Reader{}
 }
 
 func (r *Reader) LoadRepository(path string) (*domain.Repository, error) {
-	repo, err := git.PlainOpen(path)
+	repo, done, err := openRepo(path)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 
 	commits, err := r.loadCommitsFromRepo(repo, 0)
 	if err != nil {
@@ -53,10 +77,11 @@ func (r *Reader) LoadRepository(path string) (*domain.Repository, error) {
 }
 
 func (r *Reader) LoadCommits(path string, limit int) ([]domain.Commit, error) {
-	repo, err := git.PlainOpen(path)
+	repo, done, err := openRepo(path)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	return r.loadCommitsFromRepo(repo, limit)
 }
 
@@ -243,10 +268,11 @@ func (q *readyQueue) Pop() any {
 }
 
 func (r *Reader) LoadBranches(path string) ([]domain.Branch, error) {
-	repo, err := git.PlainOpen(path)
+	repo, done, err := openRepo(path)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	return r.loadBranchesFromRepo(repo)
 }
 
@@ -367,10 +393,11 @@ func getCommitChanges(repo *git.Repository, commitHash string) (object.Changes, 
 
 // LoadFileDiff returns the diff for a specific file in a commit
 func (r *Reader) LoadFileDiff(path string, commitHash string, filePath string) (string, bool, error) {
-	repo, err := git.PlainOpen(path)
+	repo, done, err := openRepo(path)
 	if err != nil {
 		return "", false, err
 	}
+	defer done()
 
 	changes, err := getCommitChanges(repo, commitHash)
 	if err != nil {
@@ -407,10 +434,11 @@ func (r *Reader) LoadFileDiff(path string, commitHash string, filePath string) (
 }
 
 func (r *Reader) LoadFileChanges(path string, commitHash string) ([]domain.FileChange, error) {
-	repo, err := git.PlainOpen(path)
+	repo, done, err := openRepo(path)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	return fileChanges(repo, commitHash)
 }
 
@@ -419,10 +447,11 @@ func (r *Reader) LoadFileChanges(path string, commitHash string) ([]domain.FileC
 // once for the whole batch, because every open rebuilds go-git's pack index
 // (~55 MB for a 44k-commit repo). Nothing is kept after it returns.
 func (r *Reader) LoadFileChangesFor(path string, hashes []string) (map[string][]domain.FileChange, error) {
-	repo, err := git.PlainOpen(path)
+	repo, done, err := openRepo(path)
 	if err != nil {
 		return nil, err
 	}
+	defer done()
 	result := make(map[string][]domain.FileChange, len(hashes))
 	for _, hash := range hashes {
 		if files, err := fileChanges(repo, hash); err == nil && files != nil {
