@@ -25,31 +25,40 @@ func spinnerTick() tea.Cmd {
 	})
 }
 
+// overlay is the panel drawn over the whole screen. While one is open it
+// gets every key, and other messages are dropped.
+type overlay int
+
+const (
+	noOverlay overlay = iota
+	helpOverlay
+	branchOverlay
+	authorOverlay
+	highlightOverlay
+	tagOverlay
+)
+
 type Model struct {
-	repo                *domain.Repository
-	repoPath            string
-	reader              domain.GitReader
-	list                list.Model
-	diffView            diff.DiffView
-	filters             *filtering.Manager
-	search              search.Search
-	histogram           histogram.Histogram
-	insights            insights.InsightsView
-	watcher             *watcher.Watcher
-	watching            bool
-	showDiff            bool
-	showBranchFilter    bool
-	showAuthorFilter    bool
-	showAuthorHighlight bool
-	showTagFilter       bool
-	showHelp            bool
-	showInsights        bool
-	insightsLoading     bool
-	spinnerFrame        int
-	width               int
-	height              int
-	ready               bool
-	err                 error
+	repo            *domain.Repository
+	repoPath        string
+	reader          domain.GitReader
+	list            list.Model
+	diffView        diff.DiffView
+	filters         *filtering.Manager
+	search          search.Search
+	histogram       histogram.Histogram
+	insights        insights.InsightsView
+	watcher         *watcher.Watcher
+	watching        bool
+	showDiff        bool
+	overlay         overlay
+	showInsights    bool
+	insightsLoading bool
+	spinnerFrame    int
+	width           int
+	height          int
+	ready           bool
+	err             error
 }
 
 func NewModel(repo *domain.Repository, repoPath string, w *watcher.Watcher, reader domain.GitReader) Model {
@@ -133,89 +142,9 @@ func (m Model) loadExpandedFiles() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Handle help overlay
-	if m.showHelp {
+	if m.overlay != noOverlay {
 		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			switch keyMsg.String() {
-			case "esc", "h", "q", "enter", " ":
-				m.showHelp = false
-			}
-			return m, nil
-		}
-		return m, nil
-	}
-
-	// Handle branch filter overlay first
-	if m.showBranchFilter {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			bf := m.filters.BranchFilter()
-			var done, cancelled bool
-			*bf, _, done, cancelled = bf.Update(keyMsg)
-			if done {
-				cmd := m.applyAllFilters()
-				m.showBranchFilter = false
-				return m, cmd
-			}
-			if cancelled {
-				m.showBranchFilter = false
-			}
-			return m, nil
-		}
-		return m, nil
-	}
-
-	// Handle author filter overlay
-	if m.showAuthorFilter {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			af := m.filters.AuthorFilter()
-			var done, cancelled bool
-			*af, _, done, cancelled = af.Update(keyMsg)
-			if done {
-				cmd := m.applyAllFilters()
-				m.showAuthorFilter = false
-				return m, cmd
-			}
-			if cancelled {
-				m.showAuthorFilter = false
-			}
-			return m, nil
-		}
-		return m, nil
-	}
-
-	// Handle author highlight overlay
-	if m.showAuthorHighlight {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			ah := m.filters.AuthorHighlight()
-			var done, cancelled bool
-			*ah, _, done, cancelled = ah.Update(keyMsg)
-			if done {
-				m.applyHighlight()
-				m.showAuthorHighlight = false
-			}
-			if cancelled {
-				m.showAuthorHighlight = false
-			}
-			return m, nil
-		}
-		return m, nil
-	}
-
-	// Handle tag filter overlay
-	if m.showTagFilter {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			tf := m.filters.TagFilter()
-			var done, cancelled bool
-			*tf, _, done, cancelled = tf.Update(keyMsg)
-			if done {
-				cmd := m.applyAllFilters()
-				m.showTagFilter = false
-				return m, cmd
-			}
-			if cancelled {
-				m.showTagFilter = false
-			}
-			return m, nil
+			return m.updateOverlay(keyMsg)
 		}
 		return m, nil
 	}
@@ -396,26 +325,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case "b":
 			m.filters.BranchFilter().Open(m.width, m.height)
-			m.showBranchFilter = true
+			m.overlay = branchOverlay
 			return m, nil
 
 		case "a":
 			m.filters.AuthorFilter().Open(m.width, m.height)
-			m.showAuthorFilter = true
+			m.overlay = authorOverlay
 			return m, nil
 
 		case "A":
 			m.filters.AuthorHighlight().SetSize(m.width, m.height)
-			m.showAuthorHighlight = true
+			m.overlay = highlightOverlay
 			return m, nil
 
 		case "t":
 			m.filters.TagFilter().Open(m.width, m.height)
-			m.showTagFilter = true
+			m.overlay = tagOverlay
 			return m, nil
 
 		case "h":
-			m.showHelp = true
+			m.overlay = helpOverlay
 			return m, nil
 
 		case "/":
@@ -502,6 +431,47 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.list, cmd = m.list.Update(msg)
 	return m, cmd
+}
+
+// updateOverlay routes a key to the open overlay. On Enter a filter overlay
+// applies its selection and the highlight overlay its author; Esc closes
+// without applying.
+func (m Model) updateOverlay(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	var done, cancelled bool
+	switch m.overlay {
+	case helpOverlay:
+		switch k.String() {
+		case "esc", "h", "q", "enter", " ":
+			done = true
+		}
+	case branchOverlay:
+		bf := m.filters.BranchFilter()
+		*bf, _, done, cancelled = bf.Update(k)
+	case authorOverlay:
+		af := m.filters.AuthorFilter()
+		*af, _, done, cancelled = af.Update(k)
+	case highlightOverlay:
+		ah := m.filters.AuthorHighlight()
+		*ah, _, done, cancelled = ah.Update(k)
+	case tagOverlay:
+		tf := m.filters.TagFilter()
+		*tf, _, done, cancelled = tf.Update(k)
+	}
+	if !done && !cancelled {
+		return m, nil
+	}
+	closed := m.overlay
+	m.overlay = noOverlay
+	if cancelled {
+		return m, nil
+	}
+	switch closed {
+	case branchOverlay, authorOverlay, tagOverlay:
+		return m, m.applyAllFilters()
+	case highlightOverlay:
+		m.applyHighlight()
+	}
+	return m, nil
 }
 
 func (m *Model) applyHighlight() {
@@ -632,20 +602,17 @@ func (m Model) View() string {
 	if !m.ready {
 		return "Loading..."
 	}
-	if m.showBranchFilter {
-		return m.filters.BranchFilter().View()
-	}
-	if m.showAuthorFilter {
-		return m.filters.AuthorFilter().View()
-	}
-	if m.showAuthorHighlight {
-		return m.filters.AuthorHighlight().View()
-	}
-	if m.showTagFilter {
-		return m.filters.TagFilter().View()
-	}
-	if m.showHelp {
+	switch m.overlay {
+	case helpOverlay:
 		return m.renderHelp()
+	case branchOverlay:
+		return m.filters.BranchFilter().View()
+	case authorOverlay:
+		return m.filters.AuthorFilter().View()
+	case highlightOverlay:
+		return m.filters.AuthorHighlight().View()
+	case tagOverlay:
+		return m.filters.TagFilter().View()
 	}
 	if m.showInsights {
 		return m.renderInsightsLayout()
