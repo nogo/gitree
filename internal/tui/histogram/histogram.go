@@ -64,9 +64,17 @@ func (h *Histogram) Recalculate(commits []domain.Commit, width int) {
 		return
 	}
 
-	// Find date range
-	oldest := commits[len(commits)-1].Date
-	newest := commits[0].Date
+	// Commits are in graph order, not date order, and a repository can date a
+	// commit anything: take the extremes, so the duration is never negative.
+	oldest, newest := commits[0].Date, commits[0].Date
+	for _, c := range commits[1:] {
+		if c.Date.Before(oldest) {
+			oldest = c.Date
+		}
+		if c.Date.After(newest) {
+			newest = c.Date
+		}
+	}
 
 	// One bin per column of the timeline, so the bars touch; a bin spans at
 	// least a day, because the range goes into the query as whole days.

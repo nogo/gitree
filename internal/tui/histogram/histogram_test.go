@@ -150,3 +150,27 @@ func TestTimeline_OneBinPerColumnAndBarsTouch(t *testing.T) {
 		})
 	}
 }
+
+func TestRecalculate_DatesOutOfGraphOrder(t *testing.T) {
+	day := func(y int) time.Time { return time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC) }
+	tests := []struct {
+		name    string
+		commits []domain.Commit // graph order: children first
+	}{
+		{"child dated before its parent", []domain.Commit{{Date: day(1970)}, {Date: day(2026)}}},
+		{"newest in the middle", []domain.Commit{{Date: day(2020)}, {Date: day(2026)}, {Date: day(2010)}}},
+		{"all on one instant", []domain.Commit{{Date: day(2026)}, {Date: day(2026)}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New(tc.commits, 44) // panicked on a negative bin count
+			total := 0
+			for _, b := range h.bins {
+				total += b.Count
+			}
+			if len(h.bins) == 0 || total != len(tc.commits) {
+				t.Errorf("bins = %d, commits counted = %d, want all %d", len(h.bins), total, len(tc.commits))
+			}
+		})
+	}
+}
