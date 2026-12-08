@@ -197,7 +197,7 @@ func (h AuthorHighlight) View() string {
 	return lipgloss.Place(
 		h.width, h.height,
 		lipgloss.Center, lipgloss.Center,
-		FilterStyle.Width(innerWidth).Render(content),
+		FilterStyle.Width(innerWidth+FilterStyle.GetHorizontalBorderSize()).Render(content), // lipgloss v2 counts the border in Width
 	)
 }
 

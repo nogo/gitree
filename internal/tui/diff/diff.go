@@ -211,11 +211,11 @@ func (d DiffView) View() string {
 		footer,
 	)
 
-	// lipgloss counts padding inside Width: add ContainerStyle's 2 columns of
-	// horizontal padding, or every full-width line wraps.
+	// lipgloss counts padding and border inside Width and Height: add them,
+	// or every full-width line wraps.
 	return ContainerStyle.
-		Width(d.contentWidth() + 2).
-		Height(d.height - 4).
+		Width(d.contentWidth() + ContainerStyle.GetHorizontalFrameSize()).
+		Height(d.height - 4 + ContainerStyle.GetVerticalBorderSize()).
 		Render(body)
 }
 
