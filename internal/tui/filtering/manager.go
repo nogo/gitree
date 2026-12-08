@@ -269,57 +269,19 @@ func (m *Manager) filterCommitsByBranch(commits []domain.Commit, branchNames []s
 		return []domain.Commit{}
 	}
 
-	// Build set of selected branch names
 	branchSet := make(map[string]bool)
 	for _, name := range branchNames {
 		branchSet[name] = true
 	}
 
-	// Find head hashes for selected branches
-	var headHashes []string
+	var heads []string
 	for _, b := range m.repo.Branches {
 		if branchSet[b.Name] {
-			headHashes = append(headHashes, b.HeadHash)
+			heads = append(heads, b.HeadHash)
 		}
 	}
 
-	// Build hash → commit map for parent lookup
-	commitMap := make(map[string]*domain.Commit)
-	for i := range m.repo.Commits {
-		commitMap[m.repo.Commits[i].Hash] = &m.repo.Commits[i]
-	}
-
-	// BFS to find all reachable commits
-	reachable := make(map[string]bool)
-	queue := headHashes
-
-	for len(queue) > 0 {
-		hash := queue[0]
-		queue = queue[1:]
-
-		if reachable[hash] {
-			continue
-		}
-		reachable[hash] = true
-
-		if commit, ok := commitMap[hash]; ok {
-			for _, parentHash := range commit.Parents {
-				if !reachable[parentHash] {
-					queue = append(queue, parentHash)
-				}
-			}
-		}
-	}
-
-	// Filter commits maintaining order
-	var result []domain.Commit
-	for _, c := range commits {
-		if reachable[c.Hash] {
-			result = append(result, c)
-		}
-	}
-
-	return result
+	return keepReachable(commits, m.repo.Commits, heads)
 }
 
 // filterCommitsByAuthor filters commits by author email
@@ -362,58 +324,56 @@ func (m *Manager) filterCommitsByTag(commits []domain.Commit, tagNames []string)
 		return commits // No tags selected = show all
 	}
 
-	// Build set of selected tags
 	tagSet := make(map[string]bool)
 	for _, tag := range tagNames {
 		tagSet[tag] = true
 	}
 
-	// Find commits with selected tags
-	var headHashes []string
+	var heads []string
 	for _, c := range m.repo.Commits {
 		for _, tag := range c.Tags {
 			if tagSet[tag] {
-				headHashes = append(headHashes, c.Hash)
+				heads = append(heads, c.Hash)
 				break
 			}
 		}
 	}
 
-	// Build hash → commit map for parent lookup
-	commitMap := make(map[string]*domain.Commit)
-	for i := range m.repo.Commits {
-		commitMap[m.repo.Commits[i].Hash] = &m.repo.Commits[i]
+	return keepReachable(commits, m.repo.Commits, heads)
+}
+
+// keepReachable returns the commits, in their order, that are one of heads or
+// an ancestor of one. history must hold every commit, so the parent walk
+// isn't cut short when commits is already filtered.
+func keepReachable(commits, history []domain.Commit, heads []string) []domain.Commit {
+	byHash := make(map[string]*domain.Commit, len(history))
+	for i := range history {
+		byHash[history[i].Hash] = &history[i]
 	}
 
-	// BFS to find all reachable commits (tag commits + ancestors)
 	reachable := make(map[string]bool)
-	queue := headHashes
-
+	queue := heads
 	for len(queue) > 0 {
 		hash := queue[0]
 		queue = queue[1:]
-
 		if reachable[hash] {
 			continue
 		}
 		reachable[hash] = true
-
-		if commit, ok := commitMap[hash]; ok {
-			for _, parentHash := range commit.Parents {
-				if !reachable[parentHash] {
-					queue = append(queue, parentHash)
+		if commit, ok := byHash[hash]; ok {
+			for _, parent := range commit.Parents {
+				if !reachable[parent] {
+					queue = append(queue, parent)
 				}
 			}
 		}
 	}
 
-	// Filter commits maintaining order
 	var result []domain.Commit
 	for _, c := range commits {
 		if reachable[c.Hash] {
 			result = append(result, c)
 		}
 	}
-
 	return result
 }
