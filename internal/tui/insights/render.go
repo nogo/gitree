@@ -28,10 +28,11 @@ func (v InsightsView) View() string {
 
 	result := content
 
-	// Force exact height to keep footer at bottom
+	// Force exact height to keep footer at bottom: Height pads, MaxHeight cuts
 	return lipgloss.NewStyle().
 		Width(v.width).
 		Height(v.height).
+		MaxHeight(v.height).
 		Render(result)
 }
 
@@ -77,24 +78,19 @@ func (v InsightsView) renderWideLayout() string {
 func (v InsightsView) renderNarrowLayout() string {
 	panelWidth := v.width
 
-	// Split height: stats 60%, heatmap 40%
-	availableHeight := v.height
-	statsPanelHeight := availableHeight * 60 / 100
-	heatmapPanelHeight := availableHeight - statsPanelHeight
-
-	if statsPanelHeight < 8 {
-		statsPanelHeight = 8
+	// The heatmap needs a fixed block (title + month row + 7 weekdays); the
+	// stats take what is left, and are dropped when too little is left to
+	// show a title and one row per section.
+	const heatmapHeight = 9
+	statsHeight := v.height - heatmapHeight - 1 // 1 for the gap
+	heatmapPanel := v.renderHeatmapPanel(panelWidth, heatmapHeight)
+	if statsHeight < 5 {
+		return heatmapPanel
 	}
-	if heatmapPanelHeight < 8 {
-		heatmapPanelHeight = 8
-	}
-
-	statsPanel := v.renderStatsPanel(panelWidth, statsPanelHeight)
-	heatmapPanel := v.renderHeatmapPanel(panelWidth, heatmapPanelHeight)
 
 	return lipgloss.JoinVertical(
 		lipgloss.Left,
-		statsPanel,
+		v.renderStatsPanel(panelWidth, statsHeight),
 		"",
 		heatmapPanel,
 	)
