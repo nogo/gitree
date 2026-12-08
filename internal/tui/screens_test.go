@@ -82,12 +82,12 @@ func TestScreens(t *testing.T) {
 	for range 3 {
 		m = send(m, key("l"))
 	}
-	m = send(m, key("["))
+	m = send(m, key(" "))
 	for range 3 {
 		m = send(m, key("l"))
 	}
-	m = send(m, key("]"))
-	save("Timeline range with `[` and `]`", m)
+	m = send(m, key(" "))
+	save("Timeline range with `Space`", m)
 
 	m = send(fresh(110, 30), key("i"))
 	m = send(m, m.loadRepoInsights()(), m.loadInsights(m.insightsSeq)())

@@ -9,7 +9,7 @@
 
 ### Changed
 - Filter overlays replaced by the query line
-- Timeline bars on a log scale; ranges are set with `[` / `]` and kept in the query
+- Timeline bars on a log scale; ranges are set with `Space` (one end, then the other) and kept in the query
 - Help fits 80x24; footer hints drop by priority on narrow terminals
 - Faster loading on large repositories: pack files kept open, topological sort with a heap, lanes as bitsets
 - Requires Go 1.27

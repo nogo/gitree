@@ -223,10 +223,18 @@ type hint struct {
 
 var (
 	matchHints = []hint{{"[n]ext", 0}, {"[N]prev", 1}, {"[esc]close search", 1}, {"[/]query", 2}, {"[c]lear all", 1}, {"[?]help", 0}, {"[q]", 0}}
-	// The range filters while it changes; leaving keeps it.
-	histogramHints = []hint{{"[←→]move", 1}, {"[[]start", 0}, {"[]]end", 0}, {"[x]clear", 1}, {"[+/-]zoom", 3}, {"[H/L]pan", 4}, {"[enter]back", 0}}
-	barHints       = []hint{{"[tab]complete", 0}, {"[↑↓]pick", 2}, {"[enter]apply", 0}, {"[esc]cancel", 1}, {"[ctrl+w]delete word", 3}, {"[ctrl+u]clear line", 2}}
+	barHints   = []hint{{"[tab]complete", 0}, {"[↑↓]pick", 2}, {"[enter]apply", 0}, {"[esc]cancel", 1}, {"[ctrl+w]delete word", 3}, {"[ctrl+u]clear line", 2}}
 )
+
+// timelineHints name the end Space sets next. The range filters while it
+// changes; leaving keeps it.
+func (m Model) timelineHints() []hint {
+	space := hint{"[space]start", 0}
+	if m.histogram.IsMarking() {
+		space = hint{"[space]end", 0}
+	}
+	return []hint{{"[←→]move", 1}, space, {"[x]clear", 1}, {"[+/-]zoom", 3}, {"[H/L]pan", 4}, {"[enter]back", 0}}
+}
 
 // viewHints are the hints of the graph or insights view. view is the key
 // that switches to the other one.
@@ -280,7 +288,7 @@ func (m Model) renderInsightsFooter() string {
 	case m.bar.IsOpen():
 		return footerLine(m.barStatus(), barHints, m.width)
 	case m.HistogramFocused():
-		return footerLine(m.timelineStatus(), histogramHints, m.width)
+		return footerLine(m.timelineStatus(), m.timelineHints(), m.width)
 	}
 	return footerLine(m.footerStatus(), m.viewHints(hint{"[i]graph", 0}), m.width)
 }
@@ -290,7 +298,7 @@ func (m Model) renderFooter() string {
 	case m.bar.IsOpen():
 		return footerLine(m.barStatus(), barHints, m.width)
 	case m.HistogramFocused():
-		return footerLine(m.timelineStatus(), histogramHints, m.width)
+		return footerLine(m.timelineStatus(), m.timelineHints(), m.width)
 	case m.search.IsActive():
 		return footerLine(m.footerStatus(), matchHints, m.width)
 	default:

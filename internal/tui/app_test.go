@@ -155,7 +155,7 @@ func TestQueryLine_FreeTextJumpsAndDoesNotFilter(t *testing.T) {
 }
 
 func TestTimeline_RangeIsWrittenIntoTheQueryAndKeptOnLeave(t *testing.T) {
-	m := send(newTestModel(), key("tab"), key("["), key("esc"))
+	m := send(newTestModel(), key("tab"), key(" "), key("esc"))
 	if m.histogram.IsFocused() {
 		t.Fatal("esc did not leave the timeline")
 	}
@@ -370,5 +370,15 @@ func TestInsights_RepoDataForAnOlderLoadIsDropped(t *testing.T) {
 	m = send(m, stale)
 	if view := text.Strip(m.View().Content); strings.Contains(view, "Age ") {
 		t.Errorf("an older repository's overview was shown:\n%s", view)
+	}
+}
+
+func TestTimeline_FooterNamesTheEndSpaceSetsNext(t *testing.T) {
+	m := send(newTestModel(), key("tab"))
+	for _, want := range []string{"[space]start", "[space]end", "[space]start"} {
+		if footer := text.Strip(m.View().Content); !strings.Contains(footer, want) {
+			t.Fatalf("footer lacks %s", want)
+		}
+		m = send(m, key(" "))
 	}
 }

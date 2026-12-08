@@ -70,7 +70,7 @@ Each lane is a branch; `┐` and `┘` show where branches fork and merge. The g
 
 ### When — the timeline
 
-The histogram shows when work happened. `Tab` focuses it, `[` and `]` set the start and end of a range, and the graph narrows to that window as you set it. The range goes into the query as `date:…`, and the footer shows its exact days. `x` clears it, `+` / `-` zoom, `H` / `L` pan, `Enter` goes back to the graph.
+The histogram shows when work happened. `Tab` focuses it, `Space` sets one end of a range and `Space` again the other, and the graph narrows to that window as you set it. The range goes into the query as `date:…`, and the footer shows its exact days. `x` clears it, `+` / `-` zoom, `H` / `L` pan, `Enter` goes back to the graph.
 
 ### By whom — the query line
 
@@ -206,7 +206,7 @@ In the query line: `Tab` takes the suggestion, `↑` / `↓` pick one (`PgUp` / 
 | `r` | Show / hide the timeline |
 | `Tab` | Focus the timeline |
 | `h` / `l` | Move cursor |
-| `[` / `]` | Set range start / end |
+| `Space` | Set range start, then end |
 | `x` | Clear the range |
 | `+` / `-` | Zoom in / out |
 | `H` / `L` | Pan left / right |

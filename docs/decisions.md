@@ -40,9 +40,10 @@ Settled choices and why. Change one only on purpose, and change it here.
 
 ## Timeline
 
-- **The timeline picks visually, the query holds the range.** `[` / `]` write `date:…` as whole days into the query; a typed `date:` highlights the bars it overlaps. The footer shows the exact days, not the coarser bars.
+- **The timeline picks visually, the query holds the range.** The range writes `date:…` as whole days into the query; a typed `date:` highlights the bars it overlaps. The footer shows the exact days, not the coarser bars.
 - **Search matches show as marks on the timeline,** so you see when matches happened, not just where.
-- **Leaving the timeline keeps the range.** `Enter`, `Tab`, `Esc` and `q` go back to the graph; `x` clears the range. Zoom-to-range on `Enter` and `Space`-to-select were dropped as redundant.
+- **Leaving the timeline keeps the range.** `Enter`, `Tab`, `Esc` and `q` go back to the graph; `x` clears the range. Zoom-to-range on `Enter` was dropped as redundant.
+- **`Space` sets a range: one end, then the other.** It replaced `[` and `]`: one key, both ends set where the cursor is, in either direction. The first press already filters to its bin; the footer names the end that comes next. Leaving the timeline forgets a half-set range.
 
 ## Keys and navigation
 

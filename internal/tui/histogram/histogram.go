@@ -24,10 +24,13 @@ type Histogram struct {
 	cursor         int // current bin position when focused
 	selectionStart int // -1 if no selection
 	selectionEnd   int // -1 if no selection
-	focused        bool
-	visible        bool
-	width          int
-	height         int // bar height (not including axis)
+	// anchor is the bin the first Space marked, waiting for the second to
+	// close the range; -1 when no range is being set.
+	anchor  int
+	focused bool
+	visible bool
+	width   int
+	height  int // bar height (not including axis)
 	// Viewport for zoom
 	viewStart int // first visible bin index
 	viewEnd   int // last visible bin index (exclusive)
@@ -42,6 +45,7 @@ func New(commits []domain.Commit, width int) Histogram {
 	h := Histogram{
 		selectionStart: -1,
 		selectionEnd:   -1,
+		anchor:         -1,
 		visible:        true,
 		width:          width,
 		height:         5,
@@ -54,6 +58,7 @@ func New(commits []domain.Commit, width int) Histogram {
 // Recalculate rebuilds bins from commits
 func (h *Histogram) Recalculate(commits []domain.Commit, width int) {
 	h.width = width
+	h.anchor = -1 // bins change, so a marked bin means something else
 	if len(commits) == 0 {
 		h.bins = nil
 		return
@@ -150,25 +155,13 @@ func (h Histogram) Update(msg tea.Msg) (Histogram, tea.Cmd, bool) {
 				h.ensureCursorVisible()
 			}
 		case "x":
+			h.anchor = -1
 			if h.selectionStart >= 0 {
 				h.clearSelection()
 				selectionChanged = true
 			}
-		case "[":
-			// Set selection start at cursor
-			h.selectionStart = h.cursor
-			if h.selectionEnd < h.selectionStart {
-				h.selectionEnd = h.selectionStart
-			}
-			h.updateSelectionState()
-			selectionChanged = true
-		case "]":
-			// Set selection end at cursor
-			h.selectionEnd = h.cursor
-			if h.selectionStart < 0 || h.selectionStart > h.selectionEnd {
-				h.selectionStart = h.selectionEnd
-			}
-			h.updateSelectionState()
+		case "space":
+			h.mark()
 			selectionChanged = true
 		case "+", "=":
 			// Zoom in (center on cursor)
@@ -187,6 +180,23 @@ func (h Histogram) Update(msg tea.Msg) (Histogram, tea.Cmd, bool) {
 
 	return h, nil, selectionChanged
 }
+
+// mark handles Space: the first press selects the bin under the cursor and
+// remembers it, the second selects everything between it and the cursor,
+// in either direction. The range filters after each press.
+func (h *Histogram) mark() {
+	if h.anchor < 0 {
+		h.anchor = h.cursor
+		h.selectionStart, h.selectionEnd = h.cursor, h.cursor
+	} else {
+		h.selectionStart, h.selectionEnd = min(h.anchor, h.cursor), max(h.anchor, h.cursor)
+		h.anchor = -1
+	}
+	h.updateSelectionState()
+}
+
+// IsMarking reports whether one end of a range is set and Space sets the other.
+func (h Histogram) IsMarking() bool { return h.anchor >= 0 }
 
 // zoomIn halves the visible range, centered on cursor
 func (h *Histogram) zoomIn() {
@@ -416,6 +426,7 @@ func plural(n int, word string) string {
 // SetFocused sets focus state
 func (h *Histogram) SetFocused(focused bool) {
 	h.focused = focused
+	h.anchor = -1 // a half-set range doesn't outlive the visit
 }
 
 // IsFocused returns focus state
@@ -445,6 +456,7 @@ func (h Histogram) HasSelection() bool {
 
 // Reset clears selection
 func (h *Histogram) Reset() {
+	h.anchor = -1
 	h.clearSelection()
 }
 

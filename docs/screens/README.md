@@ -164,7 +164,7 @@ gitree                                                                          
 / branch:    18 commits       [tab]complete [↑↓]pick [enter]apply [esc]cancel [ctrl+u]clear line
 ```
 
-## Timeline range with `[` and `]`
+## Timeline range with `Space`
 
 ```
 gitree                                                                                  shop-api
@@ -192,7 +192,7 @@ gitree                                                                          
   Sep 01 '26       Sep 22 '26             Oct 13 '26             Nov 03 '26         Nov 24 '26
   ⣶      ⣀       ⣿      ⣶       ⣶      ⣶       ⣀              ⣀                      ⣀       ⣀
   ━━━━━━━━━━━━━━━━━━━━━━[━━━━━━━━━━━━━━━━━━━━━━▲━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-date:2026-09-22..2026-10-20 = Sep 22 '26 → Oct 20 '26 · cursor Oct   [[]start []]end [enter]back
+date:2026-09-22..2026-10-20 = Sep 22 '26 → Oct 20 '26 · cursor Oct 13   [space]start [enter]back
 ```
 
 ## Insights 1: Overview
@@ -359,7 +359,7 @@ feature/payments  ↑0   ↓12      2mo  merged    │
   │    Tab ↑/↓     Take / pick suggestion     r           Show/hide                         │
   │    Ctrl+w      Delete last word           Tab         Focus                             │
   │    Ctrl+u      Clear the line             h/l ←/→     Move cursor                       │
-  │    n/N         Next/prev match            [ / ]       Range start / end                 │
+  │    n/N         Next/prev match            Space       Range start, then end             │
   │    Esc         Close the search           x           Clear range                       │
   │    A           Highlight author           +/- H/L     Zoom, pan                         │
   │    c           Clear everything           Enter, Esc  Back to the graph                 │

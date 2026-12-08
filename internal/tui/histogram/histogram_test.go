@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestBarLevel(t *testing.T) {
@@ -67,5 +69,45 @@ func TestSetMatches_CountsIntoBins(t *testing.T) {
 	h.SetMatches(nil)
 	if h.bins[0].Matches != 0 || h.bins[1].Matches != 0 {
 		t.Error("SetMatches(nil) kept marks")
+	}
+}
+
+func TestSpace_SetsOneEndThenTheOther(t *testing.T) {
+	// Each step moves the cursor to bin, then presses Space ("x" clears).
+	type step struct {
+		bin int
+		key string
+	}
+	tests := []struct {
+		name               string
+		steps              []step
+		wantStart, wantEnd int
+		wantMarking        bool
+	}{
+		{"first press selects one bin and waits", []step{{2, "space"}}, 2, 2, true},
+		{"second press forward", []step{{1, "space"}, {3, "space"}}, 1, 3, false},
+		{"second press backward", []step{{3, "space"}, {1, "space"}}, 1, 3, false},
+		{"same bin twice", []step{{2, "space"}, {2, "space"}}, 2, 2, false},
+		{"third press starts a new range", []step{{1, "space"}, {3, "space"}, {4, "space"}}, 4, 4, true},
+		{"x clears and forgets the first end", []step{{1, "space"}, {1, "x"}, {3, "space"}}, 3, 3, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := Histogram{bins: make([]Bin, 5), selectionStart: -1, selectionEnd: -1, anchor: -1, focused: true, visible: true, viewEnd: 5}
+			for _, s := range tc.steps {
+				h.cursor = s.bin
+				code := ' '
+				if s.key == "x" {
+					code = 'x'
+				}
+				h, _, _ = h.Update(tea.KeyPressMsg{Code: code, Text: string(code)})
+			}
+			if h.selectionStart != tc.wantStart || h.selectionEnd != tc.wantEnd {
+				t.Errorf("range = %d..%d, want %d..%d", h.selectionStart, h.selectionEnd, tc.wantStart, tc.wantEnd)
+			}
+			if h.IsMarking() != tc.wantMarking {
+				t.Errorf("IsMarking = %v, want %v", h.IsMarking(), tc.wantMarking)
+			}
+		})
 	}
 }

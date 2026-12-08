@@ -847,7 +847,7 @@ Timeline
   r           Show/hide
   Tab         Focus
   h/l ←/→     Move cursor
-  [ / ]       Range start / end
+  Space       Range start, then end
   x           Clear range
   +/- H/L     Zoom, pan
   Enter, Esc  Back to the graph
