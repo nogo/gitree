@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func itoa(n int) string {
@@ -35,17 +36,12 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width int) string {
 		maxCount = 1
 	}
 
-	// Available width for the timeline (minus margins)
-	availableWidth := max(width-4, len(bins))
+	availableWidth := max(timelineWidth(width), len(bins))
 
-	// Calculate position for each bin (evenly distributed)
+	// Each bin starts at an equal share of the width and fills it.
 	binPositions := make([]int, len(bins))
 	for i := range bins {
-		if len(bins) == 1 {
-			binPositions[i] = availableWidth / 2
-		} else {
-			binPositions[i] = (i * (availableWidth - 1)) / (len(bins) - 1)
-		}
+		binPositions[i] = i * availableWidth / len(bins)
 	}
 
 	// Find selection range positions
@@ -62,24 +58,22 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width int) string {
 	// Line 1: Date labels
 	dateLabels := renderDateLabels(bins, binPositions, availableWidth)
 
-	// Line 2: Density bars (braille)
+	// Line 2: Density bars (braille). A bin fills the columns up to the next
+	// one, so the bars touch when zoomed in or on a short history.
 	var densityLine strings.Builder
 	densityLine.WriteString("  ")
-	pos := 0
 	for i, bin := range bins {
-		// Fill spaces to reach bin position
-		for pos < binPositions[i] {
-			densityLine.WriteString(" ")
-			pos++
+		next := availableWidth
+		if i+1 < len(bins) {
+			next = binPositions[i+1]
 		}
-		char := string(densityChars[barLevel(bin.Count, maxCount)])
+		bar := strings.Repeat(string(densityChars[barLevel(bin.Count, maxCount)]), max(next-binPositions[i], 1))
 		if bin.Selected {
-			char = SelectedBarStyle.Render(char)
+			bar = SelectedBarStyle.Render(bar)
 		} else if bin.Count > 0 {
-			char = BarStyle.Render(char)
+			bar = BarStyle.Render(bar)
 		}
-		densityLine.WriteString(char)
-		pos++
+		densityLine.WriteString(bar)
 	}
 
 	// Line 3: Track line with selection brackets, * under bars that hold
@@ -117,19 +111,20 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width int) string {
 	return "  " + AxisStyle.Render(dateLabels) + "\n" + densityLine.String() + "\n" + trackLine.String()
 }
 
-// barLevel maps a bin's count to a density level 0-4 on a log scale, so one
-// busy month doesn't flatten every other bin to the minimum. Any commit
-// shows as at least level 1; the busiest bin is level 4.
+// barLevel maps a bin's count to a density level 0-4, linear in the count so
+// the bars show how activity rose and fell. Any commit shows as at least
+// level 1; the busiest bin is level 4.
 func barLevel(count, maxCount int) int {
 	if count <= 0 {
 		return 0
 	}
-	if maxCount <= 1 {
-		return 4
-	}
-	level := 1 + int(math.Round(3*math.Log(float64(count))/math.Log(float64(maxCount))))
+	level := 1 + int(math.Round(3*float64(count)/float64(max(maxCount, 1))))
 	return min(max(level, 1), 4)
 }
+
+// timelineWidth is the number of columns the bars use: the width minus a
+// two-column margin on each side.
+func timelineWidth(width int) int { return width - 4 }
 
 // renderDateLabels creates evenly spaced date labels
 func renderDateLabels(bins []Bin, binPositions []int, width int) string {
@@ -158,7 +153,12 @@ func renderDateLabels(bins []Bin, binPositions []int, width int) string {
 	}
 
 	for _, idx := range labelIndices {
-		label := bins[idx].Start.Format("Jan 02 '06")
+		// The label at the right edge names where the timeline ends.
+		at := bins[idx].Start
+		if idx == len(bins)-1 && idx > 0 {
+			at = bins[idx].End.Add(-time.Nanosecond)
+		}
+		label := at.Format("Jan 02 '06")
 		pos := binPositions[idx]
 
 		// Center label on position

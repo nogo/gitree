@@ -2,10 +2,14 @@ package histogram
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/nogo/gitree/internal/domain"
+	"github.com/nogo/gitree/internal/tui/text"
 )
 
 func TestBarLevel(t *testing.T) {
@@ -16,9 +20,11 @@ func TestBarLevel(t *testing.T) {
 		{1, 1, 4},
 		{1, 50, 1},
 		{50, 50, 4},
-		// linear scaling gave 5*4/50 = 0 -> 1; log keeps mid-sized bins visible
-		{5, 50, 2},
-		{20, 50, 3},
+		// linear: a quiet bin stays visible at level 1, half the busiest is 3
+		{5, 50, 1},
+		{25, 50, 3},
+		{40, 50, 3},
+		{45, 50, 4},
 	}
 	for _, tc := range tests {
 		if got := barLevel(tc.count, tc.max); got != tc.want {
@@ -107,6 +113,39 @@ func TestSpace_SetsOneEndThenTheOther(t *testing.T) {
 			}
 			if h.IsMarking() != tc.wantMarking {
 				t.Errorf("IsMarking = %v, want %v", h.IsMarking(), tc.wantMarking)
+			}
+		})
+	}
+}
+
+func TestTimeline_OneBinPerColumnAndBarsTouch(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC).AddDate(0, 0, d) }
+	commitsOver := func(days int) []domain.Commit {
+		var cs []domain.Commit
+		for d := days; d >= 0; d-- { // newest first, one commit a day
+			cs = append(cs, domain.Commit{Date: day(d)})
+		}
+		return cs
+	}
+	const width = 44 // 40 columns of bars
+	tests := []struct {
+		name     string
+		days     int
+		wantBins int
+	}{
+		{"a long history gets one bin per column", 400, 40},
+		{"a short history gets one bin per day", 9, 10},
+		{"one day is one bin", 0, 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New(commitsOver(tc.days), width)
+			if len(h.bins) != tc.wantBins {
+				t.Errorf("bins = %d, want %d", len(h.bins), tc.wantBins)
+			}
+			bars := strings.Split(text.Strip(h.View()), "\n")[1]
+			if got := strings.TrimSpace(bars); utf8.RuneCountInString(got) != 40 || strings.Contains(got, " ") {
+				t.Errorf("bars don't fill the 40 columns: %q", bars)
 			}
 		})
 	}

@@ -76,14 +76,15 @@ func TestScreens(t *testing.T) {
 	save("Suggestions while typing `branch:`", m)
 
 	m = send(fresh(96, 26), key("tab"))
-	for range 50 {
+	for range 200 {
 		m = send(m, key("h"))
 	}
-	for range 3 {
+	// A bin is a day on the demo history: Sep 22 to Oct 20.
+	for range 21 {
 		m = send(m, key("l"))
 	}
 	m = send(m, key(" "))
-	for range 3 {
+	for range 28 {
 		m = send(m, key("l"))
 	}
 	m = send(m, key(" "))

@@ -68,33 +68,16 @@ func (h *Histogram) Recalculate(commits []domain.Commit, width int) {
 	oldest := commits[len(commits)-1].Date
 	newest := commits[0].Date
 
-	// Determine bin granularity based on date range
+	// One bin per column of the timeline, so the bars touch; a bin spans at
+	// least a day, because the range goes into the query as whole days.
+	// A short history gets fewer, wider bins.
 	duration := newest.Sub(oldest)
-	var binDuration time.Duration
-	var binCount int
-
-	// Available width for bars (minus margins)
-	maxBins := min(max((width-10)/2, 5), 60) // each bar is ~2 chars wide
-
-	switch {
-	case duration < 30*24*time.Hour: // < 30 days: daily
-		binDuration = 24 * time.Hour
-		binCount = int(duration/(24*time.Hour)) + 1
-	case duration < 180*24*time.Hour: // < 6 months: weekly
-		binDuration = 7 * 24 * time.Hour
-		binCount = int(duration/(7*24*time.Hour)) + 1
-	default: // >= 6 months: monthly (approx 30 days)
-		binDuration = 30 * 24 * time.Hour
-		binCount = int(duration/(30*24*time.Hour)) + 1
-	}
-
-	// Clamp bin count to available width
-	if binCount > maxBins {
-		binCount = maxBins
-		binDuration = duration / time.Duration(binCount-1)
-	}
-	if binCount < 1 {
-		binCount = 1
+	const day = 24 * time.Hour
+	binCount := max(timelineWidth(width), 1)
+	binDuration := duration / time.Duration(binCount)
+	if binDuration < day {
+		binDuration = day
+		binCount = int(duration/day) + 1
 	}
 
 	// Create bins
@@ -105,7 +88,7 @@ func (h *Histogram) Recalculate(commits []domain.Commit, width int) {
 	}
 	// Ensure last bin captures newest commit
 	if len(h.bins) > 0 {
-		h.bins[len(h.bins)-1].End = newest.Add(time.Hour)
+		h.bins[len(h.bins)-1].End = newest.Add(time.Nanosecond) // End is exclusive
 	}
 
 	// Count commits per bin
