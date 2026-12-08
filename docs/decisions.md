@@ -6,6 +6,7 @@ Settled choices and why. Change one only on purpose, and change it here.
 
 - **go-git, no git binary.** One static binary, no runtime dependency.
 - **Inline expansion over modal.** A commit's files open between rows, so the graph stays visible.
+- **Charm stack on `charm.land/*/v2`.** The `github.com/charmbracelet` v1 modules are deprecated. lipgloss v2 always emits colour; the tea renderer downsamples it to the terminal.
 
 ## Filtering and search
 
@@ -49,3 +50,10 @@ Settled choices and why. Change one only on purpose, and change it here.
 - **Help is `?`**, so `h` can mean left, as vim users expect.
 - **A key may mean different things in different views** when the footer hints say what it does there.
 - **The footer always shows the current view's keys,** including `[tab]timeline`. `r` is labelled for what it does: show or hide the timeline.
+
+## Security
+
+- **The repository is untrusted input** ([security.md](security.md)). Text from it is cleaned once, in `internal/git` where it's loaded, so every view is covered and rendering stays O(viewport).
+- **Control characters become U+FFFD.** C0, DEL, C1, bidi controls and invalid UTF-8. It is one cell wide, so column maths stays right, and visible, so tampering shows. `^[` notation was rejected: two cells and it reads like content. Dropping was rejected: it hides the attack.
+- **Tabs become a space in one-row fields; a CR is dropped.** CRLF commits are common, and a lone CR could only move the cursor back. A full message and a diff keep newlines and tabs.
+- **A file change carries its raw path for the diff lookup; the cleaned path is only shown.** Two raw paths can clean to the same text, and comparing cleaned paths would open one file's diff for the other.

@@ -69,7 +69,7 @@ func (r *Reader) LoadRepository(path string) (*domain.Repository, error) {
 	headRef, err := repo.Head()
 	if err == nil {
 		if headRef.Name().IsBranch() {
-			head = headRef.Name().Short()
+			head = line(headRef.Name().Short())
 		} else {
 			head = headRef.Hash().String()[:7]
 		}
@@ -97,7 +97,7 @@ func (r *Reader) loadCommitsFromRepo(repo *git.Repository, limit int) ([]domain.
 	branchRefs := make(map[string][]string)
 	branches, _ := repo.Branches()
 	branches.ForEach(func(ref *plumbing.Reference) error {
-		branchRefs[ref.Hash().String()] = append(branchRefs[ref.Hash().String()], ref.Name().Short())
+		branchRefs[ref.Hash().String()] = append(branchRefs[ref.Hash().String()], line(ref.Name().Short()))
 		return nil
 	})
 
@@ -105,7 +105,7 @@ func (r *Reader) loadCommitsFromRepo(repo *git.Repository, limit int) ([]domain.
 	refs, _ := repo.References()
 	refs.ForEach(func(ref *plumbing.Reference) error {
 		if strings.HasPrefix(ref.Name().String(), "refs/remotes/") {
-			branchRefs[ref.Hash().String()] = append(branchRefs[ref.Hash().String()], ref.Name().Short())
+			branchRefs[ref.Hash().String()] = append(branchRefs[ref.Hash().String()], line(ref.Name().Short()))
 		}
 		return nil
 	})
@@ -139,11 +139,11 @@ func (r *Reader) loadCommitsFromRepo(repo *git.Repository, limit int) ([]domain.
 		commits = append(commits, domain.Commit{
 			Hash:        hash,
 			ShortHash:   hash[:7],
-			Author:      c.Author.Name,
-			Email:       c.Author.Email,
+			Author:      line(c.Author.Name),
+			Email:       line(c.Author.Email),
 			Date:        c.Committer.When,
-			Message:     firstLine(c.Message),
-			FullMessage: c.Message,
+			Message:     line(firstLine(c.Message)),
+			FullMessage: block(c.Message),
 			Parents:     parents,
 			BranchRefs:  branchRefs[hash],
 			Tags:        tagRefs[hash],
@@ -294,7 +294,7 @@ func (r *Reader) loadBranchesFromRepo(repo *git.Repository) ([]domain.Branch, er
 
 	err = branchIter.ForEach(func(ref *plumbing.Reference) error {
 		branches = append(branches, domain.Branch{
-			Name:     ref.Name().Short(),
+			Name:     line(ref.Name().Short()),
 			IsRemote: false,
 			HeadHash: ref.Hash().String(),
 		})
@@ -318,7 +318,7 @@ func (r *Reader) loadBranchesFromRepo(repo *git.Repository) ([]domain.Branch, er
 		}
 		if strings.HasPrefix(ref.Name().String(), "refs/remotes/") {
 			branches = append(branches, domain.Branch{
-				Name:     ref.Name().Short(),
+				Name:     line(ref.Name().Short()),
 				IsRemote: true,
 				HeadHash: ref.Hash().String(),
 			})
@@ -351,7 +351,7 @@ func loadTagRefs(repo *git.Repository) map[string][]string {
 	}
 
 	tags.ForEach(func(ref *plumbing.Reference) error {
-		tagName := ref.Name().Short()
+		tagName := line(ref.Name().Short())
 		hash := ref.Hash()
 
 		// Try to resolve as annotated tag first
@@ -403,7 +403,8 @@ func getCommitChanges(repo *git.Repository, commitHash string) (object.Changes, 
 	return object.DiffTree(parentTree, commitTree)
 }
 
-// LoadFileDiff returns the diff for a specific file in a commit
+// LoadFileDiff returns the diff for a specific file in a commit. filePath is
+// the FileChange.RawPath; the diff comes back cleaned for display.
 func (r *Reader) LoadFileDiff(path string, commitHash string, filePath string) (string, bool, error) {
 	repo, done, err := openRepo(path, diffCache)
 	if err != nil {
@@ -425,6 +426,8 @@ func (r *Reader) LoadFileDiff(path string, commitHash string, filePath string) (
 			changePath = change.From.Name
 		}
 
+		// filePath is FileChange.RawPath: two raw paths can clean to the
+		// same display path, so only the raw one picks the right file.
 		if changePath == filePath {
 			patch, err := change.Patch()
 			if err != nil {
@@ -438,7 +441,7 @@ func (r *Reader) LoadFileDiff(path string, commitHash string, filePath string) (
 			if strings.Contains(patchStr, "Binary files") {
 				return "", true, nil
 			}
-			return patchStr, false, nil
+			return block(patchStr), false, nil
 		}
 	}
 
@@ -492,19 +495,20 @@ func fileChanges(repo *git.Repository, commitHash string) ([]domain.FileChange, 
 		switch action {
 		case merkletrie.Insert:
 			fc.Status = domain.FileAdded
-			fc.Path = change.To.Name
+			fc.RawPath = change.To.Name
 		case merkletrie.Delete:
 			fc.Status = domain.FileDeleted
-			fc.Path = change.From.Name
+			fc.RawPath = change.From.Name
 		case merkletrie.Modify:
 			fc.Status = domain.FileModified
-			fc.Path = change.To.Name
+			fc.RawPath = change.To.Name
 			// Check for rename
 			if change.From.Name != change.To.Name {
 				fc.Status = domain.FileRenamed
-				fc.OldPath = change.From.Name
+				fc.OldPath = line(change.From.Name)
 			}
 		}
+		fc.Path = line(fc.RawPath)
 
 		// Get line stats
 		patch, err := change.Patch()

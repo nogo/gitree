@@ -2,6 +2,7 @@ package git
 
 import (
 	"cmp"
+	"errors"
 	"io"
 	"maps"
 	"path"
@@ -37,8 +38,14 @@ var codeOwnersPaths = []string{"CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWN
 
 // LoadTreeSummary walks the tree at HEAD once. It reads tree objects only,
 // never file contents, so it costs about one tree object per directory.
-func (r *Reader) LoadTreeSummary(repoPath string) (domain.TreeSummary, error) {
-	var sum domain.TreeSummary
+// Its error is shown on the Overview page; go-git may quote repository text
+// in it, so it is cleaned like any other.
+func (r *Reader) LoadTreeSummary(repoPath string) (sum domain.TreeSummary, err error) {
+	defer func() {
+		if err != nil {
+			err = errors.New(line(err.Error()))
+		}
+	}()
 	repo, done, err := openRepo(repoPath, walkCache)
 	if err != nil {
 		return sum, err
@@ -60,6 +67,9 @@ func (r *Reader) LoadTreeSummary(repoPath string) (domain.TreeSummary, error) {
 	langs := map[string]int{}
 	dirs := map[string]int{}
 	walker := object.NewTreeWalker(tree, true, nil)
+	// Names are only counted and cleaned by line, never written to disk, so
+	// a hostile name must not abort the walk.
+	walker.SkipPathValidation()
 	defer walker.Close()
 	for {
 		name, entry, err := walker.Next()
@@ -72,7 +82,7 @@ func (r *Reader) LoadTreeSummary(repoPath string) (domain.TreeSummary, error) {
 		if !entry.Mode.IsFile() {
 			continue // directories, submodules
 		}
-		addFile(&sum, langs, dirs, name)
+		addFile(&sum, langs, dirs, line(name))
 	}
 	sum.Languages = ranked(langs)
 	sum.Dirs = ranked(dirs)

@@ -40,7 +40,8 @@ const (
 )
 
 type FileChange struct {
-	Path      string
+	Path      string // cleaned for display
+	RawPath   string // as stored in git: the key for LoadFileDiff, never shown
 	Status    FileStatus
 	OldPath   string // for renames
 	Additions int

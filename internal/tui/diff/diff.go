@@ -103,6 +103,15 @@ func (d DiffView) CurrentFile() string {
 	return d.filePath
 }
 
+// CurrentRawPath is the current file as stored in git, the key to load its
+// diff with; CurrentFile is for display.
+func (d DiffView) CurrentRawPath() string {
+	if d.fileIndex < 0 || d.fileIndex >= len(d.files) {
+		return ""
+	}
+	return d.files[d.fileIndex].RawPath
+}
+
 // FileIndex returns the current file index
 func (d DiffView) FileIndex() int {
 	return d.fileIndex

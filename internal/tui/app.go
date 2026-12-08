@@ -126,7 +126,7 @@ func (m Model) loadFileDiff() tea.Cmd {
 		return nil
 	}
 	reader := m.reader
-	filePath := m.diffView.CurrentFile()
+	filePath := m.diffView.CurrentRawPath()
 	fileIndex := m.diffView.FileIndex()
 	repoPath := m.repoPath
 	commitHash := commit.Hash

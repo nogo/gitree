@@ -13,6 +13,11 @@
 - Help fits 80x24; footer hints drop by priority on narrow terminals
 - Faster loading on large repositories: pack files kept open, topological sort with a heap, lanes as bitsets
 - Requires Go 1.27
+- Bubble Tea, Bubbles and Lip Gloss moved to `charm.land/*/v2`
+
+### Security
+- Text from the repository (messages, names, refs, paths, diffs) can no longer send terminal control sequences or bidi overrides; see docs/security.md
+- go-git 5.19.4 and go-billy 5.9.2 fix ten advisories reachable from gitree, among them crafted ref names escaping `.git` and malformed index and pack files
 
 ### Fixed
 - Symbolic refs like `origin/HEAD` no longer listed as branches
