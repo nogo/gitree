@@ -1,7 +1,8 @@
 package git
 
 import (
-	"sort"
+	"container/heap"
+	"slices"
 	"strings"
 
 	"github.com/go-git/go-git/v5"
@@ -133,99 +134,112 @@ func (r *Reader) loadCommitsFromRepo(repo *git.Repository, limit int) ([]domain.
 }
 
 // topoSortCommits sorts commits topologically (children before parents)
-// with date as secondary sort key for commits at the same level
+// with date as secondary sort key for commits at the same level: of the
+// commits whose children are all placed, the newest goes next, and among equal
+// dates the one that became ready first.
 func topoSortCommits(commits []domain.Commit) []domain.Commit {
 	if len(commits) == 0 {
 		return commits
 	}
 
-	// Build hash -> commit map and hash -> index map
-	hashToCommit := make(map[string]*domain.Commit)
+	// Index by full hash and by 7-char prefix, for parents given as short hashes.
+	index := make(map[string]int32, 2*len(commits))
 	for i := range commits {
-		hashToCommit[commits[i].Hash] = &commits[i]
+		index[commits[i].Hash] = int32(i)
 		if len(commits[i].Hash) >= 7 {
-			hashToCommit[commits[i].Hash[:7]] = &commits[i]
+			index[commits[i].Hash[:7]] = int32(i)
 		}
 	}
-
-	// Build child count (in-degree for reverse topo sort)
-	childCount := make(map[string]int)
-	for i := range commits {
-		childCount[commits[i].Hash] = 0
+	find := func(hash string) (int32, bool) {
+		if i, ok := index[hash]; ok {
+			return i, true
+		}
+		if len(hash) >= 7 {
+			i, ok := index[hash[:7]]
+			return i, ok
+		}
+		return 0, false
 	}
+
+	// Count children per commit (in-degree for reverse topo order).
+	children := make([]int32, len(commits))
 	for i := range commits {
-		for _, parentHash := range commits[i].Parents {
-			// Find the parent in our commit set
-			if _, exists := hashToCommit[parentHash]; exists {
-				childCount[parentHash]++
-			} else if len(parentHash) >= 7 {
-				if _, exists := hashToCommit[parentHash[:7]]; exists {
-					childCount[parentHash[:7]]++
-				}
+		for _, p := range commits[i].Parents {
+			if j, ok := find(p); ok {
+				children[j]++
 			}
 		}
 	}
 
-	// Find all commits with no children (roots of our view)
-	var ready []domain.Commit
+	ready := &readyQueue{commits: commits}
 	for i := range commits {
-		if childCount[commits[i].Hash] == 0 {
-			ready = append(ready, commits[i])
+		if children[i] == 0 {
+			ready.items = append(ready.items, readyItem{index: int32(i)})
 		}
 	}
-
-	// Sort ready list by date (newest first)
-	sort.Slice(ready, func(i, j int) bool {
-		return ready[i].Date.After(ready[j].Date)
+	// Commits with no children enter newest first; that order breaks date ties.
+	slices.SortFunc(ready.items, func(a, b readyItem) int {
+		return commits[b.index].Date.Compare(commits[a.index].Date)
 	})
+	for i := range ready.items {
+		ready.items[i].seq = int32(i)
+	}
+	ready.next = int32(len(ready.items))
+	heap.Init(ready)
 
-	// Process commits in topological order
-	var result []domain.Commit
-	seen := make(map[string]bool)
-
-	for len(ready) > 0 {
-		// Take the newest commit from ready list
-		commit := ready[0]
-		ready = ready[1:]
-
-		if seen[commit.Hash] {
+	result := make([]domain.Commit, 0, len(commits))
+	placed := make([]bool, len(commits))
+	for ready.Len() > 0 {
+		i := heap.Pop(ready).(readyItem).index
+		if placed[i] {
 			continue
 		}
-		seen[commit.Hash] = true
-		result = append(result, commit)
+		placed[i] = true
+		result = append(result, commits[i])
 
-		// Decrement child count for parents
-		for _, parentHash := range commit.Parents {
-			var parentCommit *domain.Commit
-			if c, exists := hashToCommit[parentHash]; exists {
-				parentCommit = c
-			} else if len(parentHash) >= 7 {
-				if c, exists := hashToCommit[parentHash[:7]]; exists {
-					parentCommit = c
-				}
+		for _, p := range commits[i].Parents {
+			j, ok := find(p)
+			if !ok || placed[j] {
+				continue
 			}
-
-			if parentCommit != nil && !seen[parentCommit.Hash] {
-				childCount[parentCommit.Hash]--
-				if childCount[parentCommit.Hash] == 0 {
-					// Insert into ready list maintaining date order
-					inserted := false
-					for i := range ready {
-						if parentCommit.Date.After(ready[i].Date) {
-							ready = append(ready[:i], append([]domain.Commit{*parentCommit}, ready[i:]...)...)
-							inserted = true
-							break
-						}
-					}
-					if !inserted {
-						ready = append(ready, *parentCommit)
-					}
-				}
+			children[j]--
+			if children[j] == 0 {
+				heap.Push(ready, readyItem{index: j, seq: ready.next})
+				ready.next++
 			}
 		}
 	}
-
 	return result
+}
+
+// readyItem is a commit whose children are all placed. seq orders equal dates
+// by when they became ready.
+type readyItem struct {
+	index int32
+	seq   int32
+}
+
+// readyQueue is a heap of ready commits: newest first, then lowest seq.
+type readyQueue struct {
+	commits []domain.Commit
+	items   []readyItem
+	next    int32
+}
+
+func (q *readyQueue) Len() int { return len(q.items) }
+func (q *readyQueue) Less(a, b int) bool {
+	da, db := q.commits[q.items[a].index].Date, q.commits[q.items[b].index].Date
+	if !da.Equal(db) {
+		return da.After(db)
+	}
+	return q.items[a].seq < q.items[b].seq
+}
+func (q *readyQueue) Swap(a, b int) { q.items[a], q.items[b] = q.items[b], q.items[a] }
+func (q *readyQueue) Push(x any)    { q.items = append(q.items, x.(readyItem)) }
+func (q *readyQueue) Pop() any {
+	last := q.items[len(q.items)-1]
+	q.items = q.items[:len(q.items)-1]
+	return last
 }
 
 func (r *Reader) LoadBranches(path string) ([]domain.Branch, error) {
