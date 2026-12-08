@@ -89,6 +89,19 @@ Filters combine: branch `feature/payments` + author Carol + September shows exac
 - **Fast on big repositories.** Only the visible rows render, so a keypress costs the same on 100 commits as on 100,000. Git I/O runs off the UI thread. Numbers in [BENCHMARKS.md](BENCHMARKS.md).
 - **Insights stay cheap.** Author stats use every commit in view; file statistics read at most the 200 newest.
 
+## Compared to other tools
+
+| Tool | Built for | Writes to the repo | Time as an axis |
+|---|---|---|---|
+| **gitree** | branches, time and authors together | no | histogram + range filter |
+| [tig](https://github.com/jonas/tig), [lazygit](https://github.com/jesseduffield/lazygit) | working with a repository | yes | no |
+| [serie](https://github.com/lusingander/serie) | a rich `git log --graph` | no | no |
+| [keifu](https://github.com/trasta298/keifu) | the branch graph | yes (checkout, merge, rebase) | no |
+| [gitstack](https://crates.io/crates/gitstack) | commit stats, author filter | — | activity timeline, `since:` filter |
+| [git-visual-timeline](https://pypi.org/project/git-visual-timeline/) | the history of one file | no | heatmap + time filter |
+
+Others draw the graph or chart the activity. gitree does both in one view, and its branch, author and time filters narrow the same graph together.
+
 ## Install
 
 On macOS or Linux (amd64, arm64):
