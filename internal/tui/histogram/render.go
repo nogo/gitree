@@ -1,6 +1,7 @@
 package histogram
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -18,7 +19,7 @@ func itoa(n int) string {
 var densityChars = []rune{' ', '⣀', '⣤', '⣶', '⣿'}
 
 // renderHistogram creates the video player timeline view
-func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zoomPct int) string {
+func renderHistogram(bins []Bin, cursor int, focused bool, width int) string {
 	if len(bins) == 0 {
 		return ""
 	}
@@ -71,12 +72,7 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zo
 			densityLine.WriteString(" ")
 			pos++
 		}
-		// Calculate density level (0-4)
-		level := 0
-		if bin.Count > 0 {
-			level = min(max((bin.Count*4)/maxCount, 1), 4)
-		}
-		char := string(densityChars[level])
+		char := string(densityChars[barLevel(bin.Count, maxCount)])
 		if bin.Selected {
 			char = SelectedBarStyle.Render(char)
 		} else if bin.Count > 0 {
@@ -86,85 +82,44 @@ func renderHistogram(bins []Bin, cursor int, focused bool, width, height int, zo
 		pos++
 	}
 
-	// Line 3: Track line with selection brackets
+	// Line 3: Track line with selection brackets and, when focused, the
+	// cursor as ▲ under its bar
+	cursorPos := -1
+	if focused && cursor >= 0 && cursor < len(bins) {
+		cursorPos = binPositions[cursor]
+	}
 	var trackLine strings.Builder
 	trackLine.WriteString("  ")
 	for i := range availableWidth {
-		if selStart >= 0 && i == selStart {
+		switch {
+		case i == cursorPos:
+			trackLine.WriteString(SelectedBarStyle.Render("▲"))
+		case selStart >= 0 && i == selStart:
 			trackLine.WriteString(SelectedBarStyle.Render("["))
-		} else if selEnd >= 0 && i == selEnd {
+		case selEnd >= 0 && i == selEnd:
 			trackLine.WriteString(SelectedBarStyle.Render("]"))
-		} else if selStart >= 0 && i > selStart && i < selEnd {
+		case selStart >= 0 && i > selStart && i < selEnd:
 			trackLine.WriteString(SelectedBarStyle.Render("━"))
-		} else {
+		default:
 			trackLine.WriteString(AxisStyle.Render("━"))
 		}
 	}
 
-	// Line 4: Playhead indicator
-	var playheadLine strings.Builder
-	playheadLine.WriteString("  ")
-	if focused && cursor >= 0 && cursor < len(bins) {
-		cursorPos := binPositions[cursor]
-		for i := range availableWidth {
-			if i == cursorPos {
-				playheadLine.WriteString(SelectedBarStyle.Render("▲"))
-			} else {
-				playheadLine.WriteString(" ")
-			}
-		}
+	return "  " + AxisStyle.Render(dateLabels) + "\n" + densityLine.String() + "\n" + trackLine.String()
+}
+
+// barLevel maps a bin's count to a density level 0-4 on a log scale, so one
+// busy month doesn't flatten every other bin to the minimum. Any commit
+// shows as at least level 1; the busiest bin is level 4.
+func barLevel(count, maxCount int) int {
+	if count <= 0 {
+		return 0
 	}
-
-	// Line 5: Cursor info (date and commit count) + zoom indicator
-	var infoLine strings.Builder
-	infoLine.WriteString("  ")
-	if focused && cursor >= 0 && cursor < len(bins) {
-		bin := bins[cursor]
-		info := bin.Start.Format("Jan 02 '06")
-		if bin.Count == 1 {
-			info += " (1 commit)"
-		} else {
-			info += " (" + itoa(bin.Count) + " commits)"
-		}
-		// Center under playhead
-		cursorPos := binPositions[cursor]
-		padding := max(cursorPos-len(info)/2, 0)
-		if padding+len(info) > availableWidth {
-			padding = availableWidth - len(info)
-		}
-		infoLine.WriteString(strings.Repeat(" ", padding))
-		infoLine.WriteString(SelectedBarStyle.Render(info))
-
-		// Add zoom indicator on the right if zoomed
-		if zoomPct < 100 {
-			zoomInfo := " [" + itoa(zoomPct) + "% +/- zoom, H/L pan]"
-			remaining := availableWidth - padding - len(info)
-			if remaining > len(zoomInfo) {
-				infoLine.WriteString(strings.Repeat(" ", remaining-len(zoomInfo)))
-				infoLine.WriteString(AxisStyle.Render(zoomInfo))
-			}
-		}
-	} else if zoomPct < 100 {
-		// Show zoom indicator even when not focused
-		zoomInfo := "[" + itoa(zoomPct) + "% view]"
-		infoLine.WriteString(strings.Repeat(" ", availableWidth-len(zoomInfo)))
-		infoLine.WriteString(AxisStyle.Render(zoomInfo))
+	if maxCount <= 1 {
+		return 4
 	}
-
-	// Combine all lines
-	var result strings.Builder
-	result.WriteString("  ")
-	result.WriteString(AxisStyle.Render(dateLabels))
-	result.WriteString("\n")
-	result.WriteString(densityLine.String())
-	result.WriteString("\n")
-	result.WriteString(trackLine.String())
-	result.WriteString("\n")
-	result.WriteString(playheadLine.String())
-	result.WriteString("\n")
-	result.WriteString(infoLine.String())
-
-	return result.String()
+	level := 1 + int(math.Round(3*math.Log(float64(count))/math.Log(float64(maxCount))))
+	return min(max(level, 1), 4)
 }
 
 // renderDateLabels creates evenly spaced date labels

@@ -70,7 +70,7 @@ Each lane is a branch; `┐` and `┘` show where branches fork and merge. The g
 
 ### When — the timeline
 
-The histogram shows when work happened. `Tab` focuses it, `[` and `]` set the start and end of a range, `Enter` applies it: the graph then shows only commits in that window. `+` / `-` zoom, `H` / `L` pan.
+The histogram shows when work happened. `Tab` focuses it, `[` and `]` set the start and end of a range, and the graph narrows to that window as you set it. `Enter` zooms the histogram to the range, `+` / `-` zoom, `H` / `L` pan.
 
 ### By whom — filters and insights
 
@@ -192,7 +192,7 @@ In a filter list: `Space` toggles an entry, `a` selects all, `n` selects none, `
 | `Space` | Start or extend a selection at the cursor |
 | `+` / `-` | Zoom in / out |
 | `H` / `L` | Pan left / right |
-| `Enter` | Apply range |
+| `Enter` | Zoom to the range |
 | `Esc` | Clear range, back to graph |
 
 ### Expanded commit and diff

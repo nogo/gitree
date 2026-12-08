@@ -1,6 +1,7 @@
 package histogram
 
 import (
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -165,10 +166,8 @@ func (h Histogram) Update(msg tea.Msg) (Histogram, tea.Cmd, bool) {
 			// Toggle selection at cursor (quick select)
 			selectionChanged = h.toggleSelection()
 		case "enter":
-			// Apply current selection as filter
-			if h.selectionStart >= 0 {
-				selectionChanged = true
-			}
+			// The range filters as it changes; Enter zooms the view to it.
+			h.zoomToSelection()
 		case "esc":
 			// Clear selection and return focus to list
 			if h.selectionStart >= 0 {
@@ -222,6 +221,24 @@ func (h *Histogram) zoomIn() {
 		h.viewEnd = len(h.bins)
 		h.viewStart = max(h.viewEnd-newSize, 0)
 	}
+}
+
+// zoomToSelection fits the view to the selected bins plus one bin of margin
+// on each side, at least 5 bins wide. A no-op without a selection.
+func (h *Histogram) zoomToSelection() {
+	if h.selectionStart < 0 || len(h.bins) == 0 {
+		return
+	}
+	span := h.selectionEnd - h.selectionStart + 1
+	size := min(max(span+2, 5), len(h.bins))
+	if size == len(h.bins) {
+		return
+	}
+	pad := (size - span) / 2
+	h.viewStart = min(max(h.selectionStart-pad, 0), len(h.bins)-size)
+	h.viewEnd = h.viewStart + size
+	h.zoomLevel = max(h.zoomLevel, 1) // so "-" can zoom back out
+	h.cursor = min(max(h.cursor, h.viewStart), h.viewEnd-1)
 }
 
 // zoomOut doubles the visible range
@@ -346,12 +363,29 @@ func (h Histogram) View() string {
 	visibleBins := h.bins[h.viewStart:h.viewEnd]
 	// Adjust cursor relative to viewport
 	relativeCursor := h.cursor - h.viewStart
-	// Calculate zoom percentage
-	zoomPct := 100
-	if len(h.bins) > 0 {
-		zoomPct = (h.viewEnd - h.viewStart) * 100 / len(h.bins)
+	return renderHistogram(visibleBins, relativeCursor, h.focused, h.width)
+}
+
+// Status describes the bin under the cursor and the zoom level, for the
+// footer: "Oct 12 '20 · 3 commits · zoom 25%". Empty when unfocused and
+// fully zoomed out.
+func (h Histogram) Status() string {
+	if !h.visible || len(h.bins) == 0 {
+		return ""
 	}
-	return renderHistogram(visibleBins, relativeCursor, h.focused, h.width, h.height, zoomPct)
+	var parts []string
+	if h.focused {
+		bin := h.bins[h.cursor]
+		commits := itoa(bin.Count) + " commits"
+		if bin.Count == 1 {
+			commits = "1 commit"
+		}
+		parts = append(parts, bin.Start.Format("Jan 02 '06"), commits)
+	}
+	if size := h.viewEnd - h.viewStart; size < len(h.bins) {
+		parts = append(parts, "zoom "+itoa(size*100/len(h.bins))+"%")
+	}
+	return strings.Join(parts, " · ")
 }
 
 // SelectedRange returns the time range of selected bins
@@ -397,11 +431,12 @@ func (h *Histogram) Reset() {
 	h.clearSelection()
 }
 
-// Height returns total rendered height (video player style: 5 lines)
+// Height returns total rendered height: date labels, density bars and the
+// track line. Cursor details go to the footer (see Status), so focusing the
+// histogram doesn't cost rows.
 func (h Histogram) Height() int {
 	if !h.visible || len(h.bins) == 0 {
 		return 0
 	}
-	// date labels(1) + density bars(1) + track line(1) + playhead(1) + info(1)
-	return 5
+	return 3
 }
